@@ -10,7 +10,15 @@ The compiler uses Paper API 26.4.build.52-alpha. Runtime tests use native Paper 
 
 JUnit exercises declaration ownership, malformed bases and gaml bindings. The standalone consumer compiles against the local Maven coordinates. Its server fixture checks ownership, locales, numeric contexts, registry rebuilding, custom codecs, raw patches, removal/reset, model data, generic template binding and same-version snapshot restoration. See `verification/consumer/src/main/java/verification/Probe.java` for the assertions.
 
-To reproduce, run the build and local publication commands in README. Prepare a disposable directory per server with the official Paper server as `server.jar`, an accepted EULA and a loopback-only server.properties. Set `$hostJar` to the [Vault 1.7.3 release JAR](https://github.com/MilkBowl/Vault/releases/tag/1.7.3). This external plugin supplies the verification class loader. Run the following on Windows with JDK 25 tooling on PATH, choosing the server JVM for the version under test:
+From the checkout root, use JDK 25 to build and verify the local artifacts.
+
+```sh
+./gradlew clean test check build javadoc
+./gradlew "-Dmaven.repo.local=$PWD/build/verification-repo" publishToMavenLocal
+./gradlew -p verification/consumer fixtureFiles
+```
+
+Prepare a disposable directory per server with the official Paper server as `server.jar`, an accepted EULA and a loopback-only server.properties. Set `$hostJar` to the [Vault 1.7.3 release JAR](https://github.com/MilkBowl/Vault/releases/tag/1.7.3). This external plugin supplies the verification class loader. Run the following on Windows with JDK 25 tooling on PATH, choosing the server JVM for the version under test:
 
 ```powershell
 ./verification/Run-PaperProbe.ps1 -ServerDirectory $server -HostJar $hostJar -HostMain net.milkbowl.vault.Vault -Java $serverJava
