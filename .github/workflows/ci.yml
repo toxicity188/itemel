@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash gradlew build javadoc --stacktrace
+      - name: Verify published artifacts in an independent consumer
+        run: |
+          bash gradlew "-Dmaven.repo.local=$PWD/build/verification-repo" publishToMavenLocal
+          bash gradlew -p verification/consumer clean fixtureFiles
+          bash gradlew -p verification/consumer -PpomOnly clean fixtureFiles

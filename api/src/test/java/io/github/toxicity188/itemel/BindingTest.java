@@ -1,0 +1,115 @@
+/*
+ * This source file is part of Itemel.
+ * Copyright (c) 2026 toxicity188
+ * Licensed under the MIT License.
+ * See LICENSE.md for the full license text.
+ */
+
+package io.github.toxicity188.itemel;
+
+import io.github.toxicity188.gaml.GamlBuilder;
+import io.github.toxicity188.gaml.tree.YamlMapping;
+import io.github.toxicity188.gaml.tree.YamlScalar;
+import org.junit.jupiter.api.Test;
+
+import static java.util.Objects.requireNonNull;
+import static org.junit.jupiter.api.Assertions.*;
+
+class BindingTest {
+    @Test
+    void serializesAbsentDeclarationsAndSnapshotsAsYamlNull() {
+        var builder = ItemelGaml.registerDefinitions(new GamlBuilder());
+        var gaml = ItemelGaml.registerSnapshots(builder).create();
+        assertTrue(gaml.toYamlTree(null, ItemDefinition.class).isNull());
+        assertTrue(gaml.toYamlTree(null, ItemSnapshot.class).isNull());
+    }
+
+    @Test
+    void detachedDefinitionRoundTrip() {
+        var gaml = ItemelGaml.registerDefinitions(new GamlBuilder()).create();
+        var yaml = "material: minecraft:stone\nlore: []\nglint: false\nname: {value: Stone, lang: {ko_kr: {value: Stone}}}\n";
+        var definition = requireNonNull(gaml.fromYaml(yaml, ItemDefinition.class));
+        definition.fields().remove("material");
+        var result = requireNonNull(gaml.fromYaml(gaml.toYaml(definition), ItemDefinition.class)).fields();
+        assertEquals("minecraft:stone", requireNonNull(result.get("material")).asScalar().asString());
+        assertFalse(requireNonNull(result.get("glint")).asScalar().asBoolean());
+        assertEquals(0, requireNonNull(result.get("lore")).asSequence().size());
+        assertTrue(requireNonNull(result.get("name")).asMapping().contains("lang"));
+    }
+
+    @Test
+    void snapshotRoundTrip() {
+        var gaml = ItemelGaml.registerSnapshots(new GamlBuilder()).create();
+        var snapshot = new ItemSnapshot("snbt", "26.4", "{count:1}");
+        assertEquals(snapshot, gaml.fromYaml(gaml.toYaml(snapshot), ItemSnapshot.class));
+    }
+
+    @Test
+    void rejectsAmbiguousBase() {
+        var map = new YamlMapping();
+        map.put("source", new YamlMapping());
+        map.put("material", new YamlScalar("minecraft:stone"));
+        assertThrows(IllegalArgumentException.class, () -> new ItemDefinition(map));
+    }
+
+    @Test
+    void copiesNestedSourceOnIngressAndEgress() {
+        var nested = new YamlMapping();
+        nested.put("example:custom", new YamlScalar(4));
+        var input = new YamlMapping();
+        input.put("material", new YamlScalar("minecraft:stone"));
+        input.put("components", nested);
+        var definition = new ItemDefinition(input);
+        nested.remove("example:custom");
+        requireNonNull(definition.fields().get("components")).asMapping().remove("example:custom");
+        assertEquals(4, requireNonNull(requireNonNull(definition.fields().get("components")).asMapping().get("example:custom")).asScalar().asInt());
+    }
+
+    @Test
+    void rejectsUnknownAndNullFields() {
+        var gaml = ItemelGaml.registerDefinitions(new GamlBuilder()).create();
+        for (var suffix : java.util.List.of("amunt: 1", "components: {fixture:value: null}", "lore: [null]"))
+            assertThrows(RuntimeException.class, () -> gaml.fromYaml("material: minecraft:stone\n" + suffix, ItemDefinition.class));
+    }
+
+    @Test
+    void rejectsMalformedSnapshots() {
+        var gaml = ItemelGaml.registerSnapshots(new GamlBuilder()).create();
+        for (var yaml : java.util.List.of("format: snbt\ndata: '{}'", "format: unknown\nminecraft-version: '26.4'\ndata: '{}'",
+            "format: snbt\nminecraft-version: 26.4\ndata: '{}'", "format: snbt\nminecraft-version: '26.4'\ndata: ''"))
+            assertThrows(RuntimeException.class, () -> gaml.fromYaml(yaml, ItemSnapshot.class));
+    }
+
+    @Test
+    void registryOwnsAnUnmodifiableSnapshot() {
+        var original = new java.util.HashMap<String, ItemTemplate<String, String>>();
+        original.put("reward", (player, context) -> player);
+        var registry = new ItemRegistry<>(original);
+        original.clear();
+        assertEquals("recipient", requireNonNull(registry.get("reward")).build("recipient"));
+        assertNull(registry.get("missing"));
+        assertThrows(UnsupportedOperationException.class, registry.keys()::clear);
+        assertThrows(UnsupportedOperationException.class, registry.entries()::clear);
+    }
+
+    @Test
+    void compilesDefinitionsOnceAndCopiesCallbackResults() {
+        var count = new java.util.concurrent.atomic.AtomicInteger();
+        var definition = new ItemDefinition(YamlMapping.of(java.util.Map.of("material", new YamlScalar("stone"))));
+        var borrowed = new StringBuilder("base");
+        ItemTemplate<String, StringBuilder> callback = (player, context) -> borrowed;
+        var registry = ItemRegistry.compile(java.util.Map.of("static", definition),
+            java.util.Map.of("dynamic", callback), item -> {
+                count.incrementAndGet();
+                return (player, context) -> new StringBuilder(player);
+            }, StringBuilder::new);
+        assertEquals("first", requireNonNull(registry.get("static")).build("first").toString());
+        assertEquals("second", requireNonNull(registry.get("static")).build("second").toString());
+        requireNonNull(registry.get("dynamic")).build("first").append(" changed");
+        assertEquals("base", requireNonNull(registry.get("dynamic")).build("second").toString());
+        assertEquals("base", borrowed.toString());
+        assertEquals(1, count.get());
+        assertThrows(ItemParseException.class, () -> ItemRegistry.compile(java.util.Map.of("both", definition),
+            java.util.Map.of("both", callback), item -> callback, StringBuilder::new));
+    }
+}
