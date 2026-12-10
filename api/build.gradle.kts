@@ -1,6 +1,6 @@
 plugins { id("itemel.library") }
 dependencies {
-    compileOnlyApi(libs.annotations)
+    compileOnly(libs.annotations)
     api(libs.lexel.asProvider())
     api(libs.gaml)
 }

@@ -26,6 +26,8 @@ Itemel compiles declarative item definitions into reusable Java templates. On Pa
 - `21.0.8`
 - `25.0.4`
 - `docs/verification.md`
+- `api/build.gradle.kts`
+- `paper/build.gradle.kts`
 
 ## Open questions
 - None logged yet.
