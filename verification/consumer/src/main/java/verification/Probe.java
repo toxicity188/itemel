@@ -160,6 +160,15 @@ public final class Probe {
             """, ItemDefinition.class)).build(player);
         if (!model.getItemMeta().getCustomModelDataComponent().getStrings().equals(java.util.List.of("test")))
             throw new AssertionError("model data");
+        var partial = engine.parse(gaml.fromYaml("""
+            material: minecraft:stone
+            custom-model-data: {strings: [test]}
+            """, ItemDefinition.class)).build(player);
+        var data = partial.getItemMeta().getCustomModelDataComponent();
+        if (!data.getFloats().isEmpty() || !data.getFlags().isEmpty() || !data.getColors().isEmpty()
+            || !data.getStrings().equals(java.util.List.of("test"))) {
+            throw new AssertionError("Omitted model lists");
+        }
         var concrete = io.github.toxicity188.itemel.paper.PaperItemelGaml.registerItems(new GamlBuilder(), engine).create();
         var serialized = concrete.toYaml(pick, org.bukkit.inventory.ItemStack.class);
         if (!pick.equals(concrete.fromYaml(serialized, org.bukkit.inventory.ItemStack.class))) throw new AssertionError("stack YAML");
@@ -170,6 +179,7 @@ public final class Probe {
             "components: {food: {nutrition: 1, saturation: 1, typo: true}}",
             "components: {consumable: {seconds: -1}}",
             "components: {profile: {texture: 'e30='}}",
+            "components: {profile: {name: 'invalid name'}}",
             "custom-model-data: {flags: ['false']}",
             "custom-model-data: {floats: ['1.5']}",
             "custom-model-data: {strings: [true]}",

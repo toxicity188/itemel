@@ -26,7 +26,7 @@ Apply the same item layout to multiline parameters, call and factory arguments, 
 public record CanvasDefinition(
     Integer width,
     Integer height,
-    List<Node> elements
+    List<Node<?>> elements
 ) {}
 
 return new CanvasDefinition(

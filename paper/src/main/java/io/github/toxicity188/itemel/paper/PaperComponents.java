@@ -45,7 +45,18 @@ final class PaperComponents {
         @YamlNullable @Nullable String uuid,
         @YamlNullable @Nullable String name,
         @YamlNullable @Nullable String texture
-    ) {}
+    ) {
+        // Paper validates the YAML name's length and characters when setting it.
+        @SuppressWarnings("PatternValidation")
+        ResolvableProfile build() {
+            if (uuid == null && name == null) throw new IllegalArgumentException("Expected profile uuid or name");
+            var profile = ResolvableProfile.resolvableProfile();
+            if (uuid != null) profile.uuid(UUID.fromString(uuid));
+            if (name != null) profile.name(name);
+            if (texture != null) profile.addProperty(new ProfileProperty("textures", texture));
+            return profile.build();
+        }
+    }
 
     private record Potion(
         @YamlNullable @Nullable String potion,
@@ -86,17 +97,10 @@ final class PaperComponents {
                 DataComponentTypes.DYED_COLOR,
                 DyedItemColor.dyedItemColor().color(color(string(input))).build()
             );
-            case "minecraft:profile" -> {
-                var value = bind(context, input, Profile.class, "uuid", "name", "texture");
-                if (value.uuid() == null && value.name() == null) {
-                    throw new IllegalArgumentException("Expected profile uuid or name");
-                }
-                var profile = ResolvableProfile.resolvableProfile();
-                if (value.uuid() != null) profile.uuid(UUID.fromString(value.uuid()));
-                if (value.name() != null) profile.name(value.name());
-                if (value.texture() != null) profile.addProperty(new ProfileProperty("textures", value.texture()));
-                yield set(DataComponentTypes.PROFILE, profile.build());
-            }
+            case "minecraft:profile" -> set(
+                DataComponentTypes.PROFILE,
+                bind(context, input, Profile.class, "uuid", "name", "texture").build()
+            );
             case "minecraft:potion_contents" -> {
                 var value = bind(context, input, Potion.class, "potion", "color");
                 var potion = PotionContents.potionContents();
@@ -146,6 +150,7 @@ final class PaperComponents {
                 case "add_multiplied_total" -> AttributeModifier.Operation.MULTIPLY_SCALAR_1;
                 default -> throw new IllegalArgumentException("Unknown attribute operation");
             };
+            @SuppressWarnings("UnstableApiUsage")
             var slot = value.slot() == null
                 ? EquipmentSlotGroup.ANY
                 : Objects.requireNonNull(EquipmentSlotGroup.getByName(value.slot()), "slot");
@@ -200,17 +205,27 @@ final class PaperComponents {
         @YamlNullable List<Boolean> flags,
         @YamlNullable List<String> colors
     ) {
-        ModelData {
-            floats = floats == null ? List.of() : List.copyOf(floats);
-            strings = strings == null ? List.of() : List.copyOf(strings);
-            flags = flags == null ? List.of() : List.copyOf(flags);
-            colors = colors == null ? List.of() : List.copyOf(colors);
-            if (floats.stream().anyMatch(value -> !Float.isFinite(value))) {
+        ModelData(
+            @Nullable List<Float> floats,
+            @Nullable List<String> strings,
+            @Nullable List<Boolean> flags,
+            @Nullable List<String> colors
+        ) {
+            this.floats = copy(floats);
+            this.strings = copy(strings);
+            this.flags = copy(flags);
+            this.colors = copy(colors);
+            if (this.floats.stream().anyMatch(value -> !Float.isFinite(value))) {
                 throw new IllegalArgumentException("custom-model-data.floats");
             }
         }
+
+        private static <T> List<T> copy(@Nullable List<T> values) {
+            return values == null ? List.of() : List.copyOf(values);
+        }
     }
 
+    @SuppressWarnings("UnstableApiUsage")
     static Consumer<ItemStack> modelData(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
         var model = bind(context, input, ModelData.class, "floats", "strings", "flags", "colors");
         var colors = model.colors().stream().map(PaperComponents::color).toList();

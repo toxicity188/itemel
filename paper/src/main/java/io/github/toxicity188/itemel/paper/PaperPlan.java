@@ -155,8 +155,8 @@ final class PaperPlan {
         int firstRenderStep = 0;
         if (prototype != null) {
             prototype = patch.apply(prototype);
-            while (firstRenderStep < steps.size() && steps.get(firstRenderStep) instanceof Fixed fixed) {
-                fixed.action().accept(prototype);
+            while (firstRenderStep < steps.size() && steps.get(firstRenderStep) instanceof Fixed(var action)) {
+                action.accept(prototype);
                 firstRenderStep++;
             }
             if (firstRenderStep >= lastDataStep) validate(prototype);
@@ -250,13 +250,15 @@ final class PaperPlan {
     ) {
         try {
             var step = compileComponent(id, node, codecs, engine);
-            if (step instanceof Fixed fixed) return fixed(item -> {
-                try {
-                    fixed.action().accept(item);
-                } catch (RuntimeException failure) {
-                    throw new IllegalArgumentException("components." + id, failure);
-                }
-            });
+            if (step instanceof Fixed(var action)) {
+                return fixed(item -> {
+                    try {
+                        action.accept(item);
+                    } catch (RuntimeException failure) {
+                        throw new IllegalArgumentException("components." + id, failure);
+                    }
+                });
+            }
             return (player, context, item) -> {
                 try {
                     step.apply(player, context, item);

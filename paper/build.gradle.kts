@@ -42,7 +42,7 @@ tasks.jar {
 }
 
 interface ArchiveAccess {
-    @get:javax.inject.Inject
+    @get:Inject
     val archives: ArchiveOperations
 }
 

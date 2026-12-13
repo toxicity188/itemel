@@ -1,0 +1,6 @@
+# #0004 IntelliJ IDEA reports incorrect non-null assumptions for optional model lists, unstable Paper API calls, record-pattern suggestions and a redundant Kotlin qualifier.
+
+- 2026-12-13T11:00:31Z `issue`: IntelliJ IDEA reports incorrect non-null assumptions for optional model lists, unstable Paper API calls, record-pattern suggestions and a redundant Kotlin qualifier. [paper/src/main/java/io/github/toxicity188/itemel/paper/PaperComponents.java:204]
+- 2026-12-13T11:01:51Z `attempt`: IDEA cleared the record pattern, Inject qualifier, model list nullability and unstable Paper API diagnostics. The profile name annotation alone did not satisfy IntelliLang's dynamic expression check. (partial)
+- 2026-12-13T11:03:06Z `attempt`: Isolated the profile build and scoped PatternValidation suppression to Paper's runtime-validated name setter. Fixed the raw Node in the Java formatting example. IntelliJ reports zero warnings on all four target files. (worked)
+- 2026-12-13T11:04:23Z `fix`: IntelliJ IDEA found only the 15 intentionally retained unused diagnostics across the eight screenshot files. Gradle check/build/Javadoc and the independent consumer passed on Paper 1.21.4, 26.3 and 26.4, including omitted model lists and rejection of invalid profile names.

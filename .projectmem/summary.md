@@ -6,6 +6,7 @@ _Last updated: 2026-12-13_
 Itemel compiles declarative item definitions into reusable Java templates. On Paper, a template takes a player and a Lexel context and returns a fresh ItemStack. A future Dialog engine can consume the same item and text templates.
 
 ## Recent issues
+- [DONE] #0004 IntelliJ IDEA reports incorrect non-null assumptions for optional model lists, unstable Paper API calls, record-pattern suggestions and a redundant Kotlin qualifier. [paper/src/main/java/io/github/toxicity188/itemel/paper/PaperComponents.java:204] (fixed)
 - [DONE] #0003 Template decoding bypasses the host ItemDefinition adapter and PaperPlan uses a private Gaml instead of host bindings. [api/src/main/java/io/github/toxicity188/itemel/ItemelGaml.java] (fixed)
 - [DONE] #0002 IDE inspections found static Paper operations invoking the non-null ItemModifier SPI with null player and context; gaml adapters also dereference nullable serializer inputs. (fixed)
 - [DONE] #0001 The combined advanced component snapshot check failed on native Paper 26.3 and 26.4. Inspect serialized profile properties and native restore equality. [verification/consumer/src/main/java/verification/Probe.java] (fixed)
@@ -19,6 +20,7 @@ Itemel compiles declarative item definitions into reusable Java templates. On Pa
 - Itemel 1.0.0 verification: eight API tests and the independent Gradle metadata/POM consumers passed. Vault-hosted native fixture passed on Paper 1.21.4 build 232 (JDK 21.0.8) and 26.3 build 273 / 26.4 build 58 (JDK 25.0.4). See docs/verification.md. [docs/verification.md:3]
 - gotcha: The Itemel 1.1.0 library build resolved paper-api 26.4.build.65-alpha from 26.4.build.+ while the isolated consumer pins 26.4.build.52-alpha. The published POM omits the server API. [docs/verification.md]
 - Itemel 1.1.0 verification passed with 10 JUnit tests, clean test check build javadoc, local Gradle metadata and POM consumers, and HostBindings/Probe on Paper 1.21.4 build 232, 26.3 build 273 and 26.4 build 58. Both module entry points have class major 65. [docs/verification.md]
+- New feature: feat: refactoring for DI [api/src/main/java/io/github/toxicity188/itemel/ItemBuilder.java]
 
 ## Key files
 - `26.4.build.52`
@@ -39,6 +41,8 @@ Itemel compiles declarative item definitions into reusable Java templates. On Pa
 - `ItemelGaml.registerTemplates`
 - `26.4.build.65`
 - `26.4.build`
+- `api/src/main/java/io/github/toxicity188/itemel/ItemBuilder.java`
+- `.agents/skills/code-formatting/SKILL.md`
 
 ## Open questions
 - None logged yet.
