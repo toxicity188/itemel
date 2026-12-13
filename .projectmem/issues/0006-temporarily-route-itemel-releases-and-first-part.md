@@ -1,0 +1,5 @@
+# #0006 Temporarily route Itemel releases and first-party dependencies through GitHub Packages, using only GITHUB_USERNAME and GITHUB_TOKEN. Preserve Central CI for later restoration.
+
+- 2026-12-13T12:12:03Z `issue`: Temporarily route Itemel releases and first-party dependencies through GitHub Packages, using only GITHUB_USERNAME and GITHUB_TOKEN. Preserve Central CI for later restoration. [.github/workflows/release.yml]
+- 2026-12-13T12:15:04Z `attempt`: Shared exclusive Gradle repositories for lexel and gaml, commented Central and signing, mapped GitHub credentials in CI. clean test check build javadoc passed with Gradle cache access. (worked)
+- 2026-12-13T12:18:00Z `fix`: Itemel now publishes only to GitHub Packages in release mode. Both builds resolved lexel-core, lexel-gaml and gaml from their GitHub repositories. All 12 tests, Javadoc, local publication, both consumer modes, YAML and Bash checks and release dry-run passed. No remote publication or hosted Actions run. [.github/workflows/release.yml]
