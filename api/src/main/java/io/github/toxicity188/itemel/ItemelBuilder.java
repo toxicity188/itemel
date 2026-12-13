@@ -9,6 +9,13 @@ package io.github.toxicity188.itemel;
 
 import io.github.toxicity188.gaml.Gaml;
 import io.github.toxicity188.gaml.reflect.TypeToken;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.exception.ItemParseException;
+import io.github.toxicity188.itemel.provider.ItemCompileContext;
+import io.github.toxicity188.itemel.provider.ItemComponentCodec;
+import io.github.toxicity188.itemel.provider.ItemModifier;
+import io.github.toxicity188.itemel.provider.ItemSource;
+import io.github.toxicity188.itemel.provider.ItemSourceProvider;
 
 import java.util.Map;
 import java.util.Objects;

@@ -9,8 +9,15 @@ package verification;
 
 import io.github.toxicity188.gaml.reflect.TypeToken;
 import io.github.toxicity188.gaml.tree.YamlScalar;
-import io.github.toxicity188.itemel.*;
+import io.github.toxicity188.itemel.ItemTemplate;
+import io.github.toxicity188.itemel.Itemel;
+import io.github.toxicity188.itemel.ItemelBuilder;
+import io.github.toxicity188.itemel.definition.ItemComponent;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.gaml.ItemelGaml;
 import io.github.toxicity188.itemel.paper.PaperItemel;
+import io.github.toxicity188.itemel.provider.ItemComponentCodec;
+import io.github.toxicity188.itemel.provider.ItemSource;
 import io.github.toxicity188.lexel.Lexel;
 import io.github.toxicity188.lexel.config.ComponentDefinition;
 import io.github.toxicity188.lexel.config.LocalizedDefinition;
@@ -92,12 +99,12 @@ final class HostBindings {
         }
 
         var typed = engine.itemBuilder()
-            .source("example", gaml.toYamlTree(new Payload<>(List.of(new Quantity(5))), payload).asMapping())
+            .source("example", new Payload<>(List.of(new Quantity(5))), payload)
             .component("fixture:amount", new Payload<>(List.of(new Quantity(7))), payload)
             .build();
         if (typed.build(player).getAmount() != 7) throw new AssertionError("Generic serialization");
         var simple = engine.itemBuilder()
-            .source("simple", "one")
+            .source("simple", new PayloadId("one"), PayloadId.class)
             .component("fixture:simple", new Quantity(6), Quantity.class)
             .build();
         if (simple.build(player).getAmount() != 6) throw new AssertionError("Class binding");
@@ -124,6 +131,9 @@ final class HostBindings {
         reject(() -> builder.sources(Map.of("valid", resolver, "example", resolver)));
         reject(() -> builder.components(Map.of("extra", codec, "minecraft:extra", codec)));
         reject(() -> builder.templates(Map.of("extra", callback, "test", callback)));
+        for (var component : ItemComponent.values()) {
+            reject(() -> builder.component(component.id(), codec));
+        }
         reject(() -> builder.component("damage", codec));
         reject(() -> builder.source("minecraft", resolver));
         reject(() -> builder.sourceProvider(" ", (node, context) -> callback));

@@ -8,10 +8,13 @@
 package io.github.toxicity188.itemel;
 
 import io.github.toxicity188.gaml.Gaml;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.exception.ItemParseException;
+import io.github.toxicity188.itemel.snapshot.ItemSnapshot;
 import io.github.toxicity188.lexel.Lexel;
 
 /**
- * Engine bound to the caller's Lexel instance.
+ * Engine bound to the host Gaml and Lexel instances. Rebuilding retains both by identity.
  *
  * @param <P> recipient type
  * @param <I> platform item type
@@ -65,6 +68,7 @@ public interface Itemel<P, I> {
      *
      * @param item nonempty platform item
      * @return detached snapshot
+     * @throws IllegalArgumentException if the item is empty
      * @since 1.0.0
      */
     ItemSnapshot snapshot(I item);
@@ -74,6 +78,7 @@ public interface Itemel<P, I> {
      *
      * @param snapshot snapshot produced on this runtime version
      * @return independently owned item
+     * @throws IllegalArgumentException if the version differs or the native data fails validation
      * @since 1.0.0
      */
     I restore(ItemSnapshot snapshot);

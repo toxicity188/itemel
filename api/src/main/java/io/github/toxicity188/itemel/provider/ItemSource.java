@@ -5,26 +5,27 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.provider;
 
 import io.github.toxicity188.lexel.context.Context;
 
 /**
- * Mutates only the owned item supplied for this render.
+ * Supplies a borrowed base item at render time.
  *
  * @param <P> recipient type
  * @param <I> platform item type
  * @since 1.0.0
  */
 @FunctionalInterface
-public interface ItemModifier<P, I> {
+public interface ItemSource<P, I> {
     /**
-     * Applies the compiled operation on the platform thread.
+     * Resolves a borrowed base at render time on the platform thread.
      *
+     * @param id      source-specific identifier
      * @param player  recipient
      * @param context per-render values
-     * @param item    mutable item owned by this render
+     * @return nonempty borrowed item
      * @since 1.0.0
      */
-    void apply(P player, Context context, I item);
+    I resolve(String id, P player, Context context);
 }

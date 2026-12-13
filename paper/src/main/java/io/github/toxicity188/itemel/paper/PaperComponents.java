@@ -11,8 +11,9 @@ import com.destroystokyo.paper.profile.ProfileProperty;
 import io.github.toxicity188.gaml.annotation.SerializedName;
 import io.github.toxicity188.gaml.annotation.YamlNullable;
 import io.github.toxicity188.gaml.tree.YamlElement;
-import io.github.toxicity188.itemel.ItemCompileContext;
-import io.github.toxicity188.itemel.UnsupportedItemFeatureException;
+import io.github.toxicity188.itemel.definition.ItemComponent;
+import io.github.toxicity188.itemel.exception.UnsupportedItemFeatureException;
+import io.github.toxicity188.itemel.provider.ItemCompileContext;
 import io.papermc.paper.datacomponent.DataComponentType;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.*;
@@ -24,22 +25,25 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
-import static io.github.toxicity188.itemel.paper.PaperPlan.key;
-import static io.github.toxicity188.itemel.paper.PaperPlan.string;
+import static io.github.toxicity188.itemel.paper.PaperItemel.key;
 
 /**
  * Typed subsets of the native component schemas. Full schemas can use raw patches.
  * @since 1.0.0
  */
 final class PaperComponents {
-    static final Set<String> KEYS = Set.of("minecraft:dyed_color", "minecraft:profile", "minecraft:potion_contents",
-        "minecraft:food", "minecraft:consumable", "minecraft:equippable", "minecraft:attribute_modifiers");
+    private static final Map<String, AttributeModifier.Operation> OPERATIONS = Map.of(
+        "add_value", AttributeModifier.Operation.ADD_NUMBER,
+        "add_multiplied_base", AttributeModifier.Operation.ADD_SCALAR,
+        "add_multiplied_total", AttributeModifier.Operation.MULTIPLY_SCALAR_1
+    );
 
     private record Profile(
         @YamlNullable @Nullable String uuid,
@@ -89,67 +93,65 @@ final class PaperComponents {
         @YamlNullable @Nullable @SerializedName("hidden-components") List<String> hiddenComponents
     ) {}
 
-    static Consumer<ItemStack> compile(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
-        var id = context.providerId();
-        if (Registry.DATA_COMPONENT_TYPE.get(key(id)) == null) throw new UnsupportedItemFeatureException(id, null);
-        return switch (id) {
-            case "minecraft:dyed_color" -> set(
-                DataComponentTypes.DYED_COLOR,
-                DyedItemColor.dyedItemColor().color(color(string(input))).build()
-            );
-            case "minecraft:profile" -> set(
-                DataComponentTypes.PROFILE,
-                bind(context, input, Profile.class, "uuid", "name", "texture").build()
-            );
-            case "minecraft:potion_contents" -> {
-                var value = bind(context, input, Potion.class, "potion", "color");
-                var potion = PotionContents.potionContents();
-                if (value.potion() != null) {
-                    potion.potion(Objects.requireNonNull(Registry.POTION.get(key(value.potion())), "potion"));
-                }
-                if (value.color() != null) potion.customColor(color(value.color()));
-                yield set(DataComponentTypes.POTION_CONTENTS, potion.build());
-            }
-            case "minecraft:food" -> {
-                var value = bind(context, input, Food.class, "nutrition", "saturation", "can-always-eat");
-                int nutrition = value.nutrition().intValueExact();
-                if (nutrition < 0) throw new IllegalArgumentException("Negative nutrition");
-                var food = FoodProperties.food().nutrition(nutrition).saturation(nonnegative(value.saturation()));
-                if (value.canAlwaysEat() != null) food.canAlwaysEat(value.canAlwaysEat());
-                yield set(DataComponentTypes.FOOD, food.build());
-            }
-            case "minecraft:consumable" -> {
-                var value = bind(context, input, ConsumableData.class, "seconds", "particles");
-                var consumable = Consumable.consumable()
-                    .consumeSeconds(nonnegative(value.seconds()));
-                if (value.particles() != null) consumable.hasConsumeParticles(value.particles());
-                yield set(DataComponentTypes.CONSUMABLE, consumable.build());
-            }
-            case "minecraft:equippable" -> {
-                var value = bind(context, input, Equipment.class, "slot");
-                var slot = EquipmentSlot.valueOf(value.slot().toUpperCase(Locale.ROOT));
-                yield set(DataComponentTypes.EQUIPPABLE, Equippable.equippable(slot).build());
-            }
-            case "minecraft:attribute_modifiers" -> attributes(input, context);
-            default -> throw new IllegalArgumentException(id);
-        };
+    static PaperPlan.Fixed dyedColor(YamlElement input) {
+        return set(
+            DataComponentTypes.DYED_COLOR,
+            DyedItemColor.dyedItemColor().color(color(input.asScalar().asString())).build()
+        );
     }
 
-    private static Consumer<ItemStack> attributes(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+    static PaperPlan.Fixed profile(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        return set(
+            DataComponentTypes.PROFILE,
+            bind(context, input, Profile.class).build()
+        );
+    }
+
+    static PaperPlan.Fixed potion(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        var value = bind(context, input, Potion.class);
+        var potion = PotionContents.potionContents();
+        if (value.potion() != null) {
+            potion.potion(Objects.requireNonNull(Registry.POTION.get(key(value.potion())), "potion"));
+        }
+        if (value.color() != null) potion.customColor(color(value.color()));
+        return set(DataComponentTypes.POTION_CONTENTS, potion.build());
+    }
+
+    static PaperPlan.Fixed food(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        var value = bind(context, input, Food.class);
+        int nutrition = value.nutrition().intValueExact();
+        if (nutrition < 0) throw new IllegalArgumentException("Negative nutrition");
+        var food = FoodProperties.food().nutrition(nutrition).saturation(nonnegative(value.saturation()));
+        if (value.canAlwaysEat() != null) food.canAlwaysEat(value.canAlwaysEat());
+        return set(DataComponentTypes.FOOD, food.build());
+    }
+
+    static PaperPlan.Fixed consumable(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        var value = bind(context, input, ConsumableData.class);
+        var consumable = Consumable.consumable()
+            .consumeSeconds(nonnegative(value.seconds()));
+        if (value.particles() != null) consumable.hasConsumeParticles(value.particles());
+        return set(DataComponentTypes.CONSUMABLE, consumable.build());
+    }
+
+    static PaperPlan.Fixed equippable(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        var value = bind(context, input, Equipment.class);
+        var slot = EquipmentSlot.valueOf(value.slot().toUpperCase(Locale.ROOT));
+        return set(DataComponentTypes.EQUIPPABLE, Equippable.equippable(slot).build());
+    }
+
+    static PaperPlan.Fixed attributes(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
         var modifiers = ItemAttributeModifiers.itemAttributes();
         var ids = new HashSet<NamespacedKey>();
         for (var entry : input.asSequence()) {
-            var value = bind(context, entry, Attribute.class, "type", "id", "amount", "operation", "slot");
+            var value = bind(context, entry, Attribute.class);
             var id = key(value.id());
             var type = Objects.requireNonNull(Registry.ATTRIBUTE.get(key(value.type())), "attribute type");
             var amount = value.amount().doubleValue();
-            if (!Double.isFinite(amount) || !ids.add(id)) throw new IllegalArgumentException("Invalid attribute modifier " + id);
-            var operation = switch (value.operation()) {
-                case "add_value" -> AttributeModifier.Operation.ADD_NUMBER;
-                case "add_multiplied_base" -> AttributeModifier.Operation.ADD_SCALAR;
-                case "add_multiplied_total" -> AttributeModifier.Operation.MULTIPLY_SCALAR_1;
-                default -> throw new IllegalArgumentException("Unknown attribute operation");
-            };
+            if (!Double.isFinite(amount) || !ids.add(id)) {
+                throw new IllegalArgumentException("Invalid attribute modifier " + id);
+            }
+            var operation = Objects.requireNonNull(OPERATIONS.get(value.operation()), "Unknown attribute operation");
             @SuppressWarnings("UnstableApiUsage")
             var slot = value.slot() == null
                 ? EquipmentSlotGroup.ANY
@@ -159,15 +161,15 @@ final class PaperComponents {
         return set(DataComponentTypes.ATTRIBUTE_MODIFIERS, modifiers.build());
     }
 
-    static Consumer<ItemStack> tooltip(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
-        if (Registry.DATA_COMPONENT_TYPE.get(key("minecraft:tooltip_display")) == null) {
+    static PaperPlan.Fixed tooltip(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        if (Registry.DATA_COMPONENT_TYPE.get(key(ItemComponent.TOOLTIP_DISPLAY.id())) == null) {
             throw new UnsupportedItemFeatureException("minecraft:tooltip_display.hidden-components", null);
         }
-        return ModernTooltip.compile(bind(context, input, Tooltip.class, "hide-tooltip", "hidden-components"));
+        return ModernTooltip.compile(bind(context, input, Tooltip.class));
     }
 
     private static final class ModernTooltip {
-        static Consumer<ItemStack> compile(Tooltip value) {
+        static PaperPlan.Fixed compile(Tooltip value) {
             var display = TooltipDisplay.tooltipDisplay();
             if (value.hideTooltip() != null) display.hideTooltip(value.hideTooltip());
             if (value.hiddenComponents() != null) {
@@ -184,18 +186,32 @@ final class PaperComponents {
         }
     }
 
-    private static <T> Consumer<ItemStack> set(DataComponentType.Valued<T> type, T value) {
-        return item -> item.setData(type, value);
+    private static <T> PaperPlan.Fixed set(DataComponentType.Valued<T> type, T value) {
+        return new PaperPlan.Fixed(item -> item.setData(type, value));
     }
 
-    private static <T> T bind(
+    // Hosts can permit unknown properties. Only the built-in record schemas are closed.
+    private static final ClassValue<Set<String>> FIELDS = new ClassValue<>() {
+        @Override
+        protected Set<String> computeValue(Class<?> type) {
+            return Arrays.stream(type.getRecordComponents())
+                .map(field -> {
+                    var name = field.getAnnotation(SerializedName.class);
+                    return name == null ? field.getName() : name.value();
+                })
+                .collect(Collectors.toUnmodifiableSet());
+        }
+    };
+
+    private static <T extends Record> T bind(
         ItemCompileContext<Player, ItemStack> context,
         YamlElement node,
-        Class<T> type,
-        String... allowed
+        Class<T> type
     ) {
-        var keys = node.asMapping().entries().keySet();
-        if (!Set.of(allowed).containsAll(keys)) throw new IllegalArgumentException("Unexpected fields: " + keys);
+        var fields = FIELDS.get(type);
+        for (var key : node.asMapping().entries().keySet()) {
+            if (!fields.contains(key)) throw new IllegalArgumentException("Unexpected field: " + key);
+        }
         return context.bind(node, type);
     }
 
@@ -226,17 +242,22 @@ final class PaperComponents {
     }
 
     @SuppressWarnings("UnstableApiUsage")
-    static Consumer<ItemStack> modelData(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
-        var model = bind(context, input, ModelData.class, "floats", "strings", "flags", "colors");
+    static PaperPlan.Fixed modelData(YamlElement input, ItemCompileContext<Player, ItemStack> context) {
+        try {
+            ItemMeta.class.getMethod("getCustomModelDataComponent");
+        } catch (NoSuchMethodException absent) {
+            throw new UnsupportedItemFeatureException(context.providerId(), absent);
+        }
+        var model = bind(context, input, ModelData.class);
         var colors = model.colors().stream().map(PaperComponents::color).toList();
-        return item -> item.editMeta(meta -> {
+        return new PaperPlan.Fixed(item -> item.editMeta(meta -> {
             var data = meta.getCustomModelDataComponent();
             data.setFloats(model.floats());
             data.setStrings(model.strings());
             data.setFlags(model.flags());
             data.setColors(colors);
             meta.setCustomModelDataComponent(data);
-        });
+        }));
     }
 
     private static Color color(String hex) {
@@ -246,7 +267,9 @@ final class PaperComponents {
 
     private static float nonnegative(BigDecimal number) {
         float value = number.floatValue();
-        if (number.signum() < 0 || !Float.isFinite(value)) throw new IllegalArgumentException("Expected nonnegative finite number");
+        if (number.signum() < 0 || !Float.isFinite(value)) {
+            throw new IllegalArgumentException("Expected nonnegative finite number");
+        }
         return value;
     }
 }

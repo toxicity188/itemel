@@ -7,6 +7,11 @@
 
 package io.github.toxicity188.itemel;
 
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.exception.ItemParseException;
+import io.github.toxicity188.itemel.exception.ItemRenderException;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -45,9 +50,12 @@ public record ItemRegistry<P, I>(Map<String, ItemTemplate<P, I>> entries) {
      * @throws ItemParseException if compilation fails or a key is registered twice
      * @since 1.0.0
      */
-    public static <P, I> ItemRegistry<P, I> compile(Map<String, ItemDefinition> definitions,
-                                                    Map<String, ItemTemplate<P, I>> callbacks, Function<ItemDefinition, ItemTemplate<P, I>> compiler,
-                                                    UnaryOperator<I> copy) {
+    public static <P, I> ItemRegistry<P, I> compile(
+        Map<String, ItemDefinition> definitions,
+        Map<String, ItemTemplate<P, I>> callbacks,
+        Function<ItemDefinition, ItemTemplate<P, I>> compiler,
+        UnaryOperator<I> copy
+    ) {
         var templates = new LinkedHashMap<String, ItemTemplate<P, I>>();
         definitions.forEach((key, value) -> {
             if (callbacks.containsKey(key)) throw new ItemParseException("Duplicate item: " + key);
@@ -81,7 +89,7 @@ public record ItemRegistry<P, I>(Map<String, ItemTemplate<P, I>> entries) {
      * @return registered template or null if absent
      * @since 1.0.0
      */
-    public @org.jetbrains.annotations.Nullable ItemTemplate<P, I> get(String key) {
+    public @Nullable ItemTemplate<P, I> get(String key) {
         return entries.get(key);
     }
 

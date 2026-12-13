@@ -5,7 +5,7 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.provider;
 
 import io.github.toxicity188.gaml.tree.YamlElement;
 import io.github.toxicity188.lexel.Lexel;
@@ -31,7 +31,8 @@ public interface ItemComponentCodec<P, I> {
     ItemModifier<P, I> compile(YamlElement value, Lexel<P> lexel, String path);
 
     /**
-     * Compiles a detached payload with access to both host engines.
+     * Compiles a detached payload with access to both host engines. Paper uses this contract
+     * for both built-in components and extensions. Extension modifiers always run at render time.
      *
      * @param <P> recipient type
      * @param <I> platform item type

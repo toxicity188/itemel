@@ -7,170 +7,63 @@
 
 package io.github.toxicity188.itemel.paper;
 
-import de.tr7zw.changeme.nbtapi.NBT;
-import io.github.toxicity188.gaml.tree.YamlElement;
-import io.github.toxicity188.gaml.tree.YamlMapping;
-import io.github.toxicity188.itemel.*;
-import io.github.toxicity188.lexel.ComponentTemplate;
-import io.github.toxicity188.lexel.config.ComponentDefinition;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
+import io.github.toxicity188.itemel.ItemTemplate;
+import io.github.toxicity188.itemel.exception.ItemRenderException;
+import io.github.toxicity188.itemel.provider.ItemModifier;
+import io.github.toxicity188.lexel.context.Context;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.Damageable;
-import org.bukkit.inventory.meta.ItemMeta;
 
-import java.math.BigDecimal;
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.ObjIntConsumer;
 import java.util.function.UnaryOperator;
 
+/** Folds only the fixed prefix of an ordered plan into a private prototype. */
 final class PaperPlan {
-    record Base(@org.jetbrains.annotations.Nullable ItemStack prototype, @org.jetbrains.annotations.Nullable ItemTemplate<Player, ItemStack> supplier) {
-    }
+    sealed interface Base permits Prototype, Dynamic {}
 
-    @FunctionalInterface
-    private interface Step extends ItemModifier<Player, ItemStack> {
-    }
+    record Prototype(ItemStack item) implements Base {}
 
-    private record Fixed(Consumer<ItemStack> action) implements Step {
+    record Dynamic(ItemTemplate<Player, ItemStack> supplier) implements Base {}
+
+    record Fixed(Consumer<ItemStack> action) implements ItemModifier<Player, ItemStack> {
         @Override
-        public void apply(Player player, io.github.toxicity188.lexel.context.Context context, ItemStack item) {
+        public void apply(Player player, Context context, ItemStack item) {
             action.accept(item);
         }
     }
 
-    static final Map<String, String> BUILTINS = Map.ofEntries(
-        Map.entry("name", "minecraft:custom_name"),
-        Map.entry("item-name", "minecraft:item_name"),
-        Map.entry("lore", "minecraft:lore"),
-        Map.entry("damage", "minecraft:damage"),
-        Map.entry("max-damage", "minecraft:max_damage"),
-        Map.entry("max-stack-size", "minecraft:max_stack_size"),
-        Map.entry("glint", "minecraft:enchantment_glint_override"),
-        Map.entry("unbreakable", "minecraft:unbreakable"),
-        Map.entry("item-model", "minecraft:item_model"),
-        Map.entry("custom-model-data", "minecraft:custom_model_data"),
-        Map.entry("enchantments", "minecraft:enchantments"),
-        Map.entry("hide-tooltip", "minecraft:tooltip_display"));
-
-    static NamespacedKey key(String value) {
-        if (!value.matches("(?:[a-z0-9._-]+:)?[a-z0-9/._-]+"))
-            throw new IllegalArgumentException("Invalid key: " + value);
-        return Objects.requireNonNull(NamespacedKey.fromString(value), "Invalid key: " + value);
-    }
-
-    static YamlElement required(YamlMapping map, String key) {
-        var value = map.get(key);
-        if (value == null) throw new IllegalArgumentException("Missing field: " + key);
-        return value;
-    }
-
-    static String string(YamlElement node) {
-        if (node.asScalar().value() instanceof String text) return text;
-        throw new IllegalArgumentException("Expected string");
-    }
-
     static ItemTemplate<Player, ItemStack> compile(
         Base base,
-        YamlMapping fields,
-        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
-        PaperItemel engine
+        UnaryOperator<ItemStack> patch,
+        List<ItemModifier<Player, ItemStack>> steps,
+        int dataEnd
     ) {
-        var steps = new ArrayList<Step>();
-        var used = new HashSet<String>();
-        var typed = new TreeMap<String, YamlElement>();
-        var components = fields.remove("components");
-        if (components != null) for (var entry : components.asMapping()) {
-            var id = claim(used, entry.getKey());
-            typed.put(id, entry.getValue());
-        }
-        for (var entry : BUILTINS.entrySet()) {
-            var value = fields.remove(entry.getKey());
-            if (value != null) typed.put(claim(used, entry.getValue()), value);
-        }
-        var raw = fields.remove("components-snbt");
-        var custom = fields.remove("custom-data-snbt");
-        if (custom != null) claim(used, "minecraft:custom_data");
-        UnaryOperator<ItemStack> patch = UnaryOperator.identity();
-        if (raw != null) {
-            var data = compound(raw, "components-snbt");
-            for (var id : data.getKeys()) {
-                claim(used, id);
-                if (!key(id).toString().equals(id) || Registry.DATA_COMPONENT_TYPE.get(key(id)) == null)
-                    throw new IllegalArgumentException("Unknown raw component: " + id);
-            }
-            patch = item -> {
-                var full = NBT.itemStackToNBT(item);
-                var target = full.getOrCreateCompound("components");
-                for (var id : data.getKeys()) {
-                    target.removeKey("!" + id);
-                    target.removeKey(id);
+        int first = 0;
+        ItemTemplate<Player, ItemStack> create;
+        switch (base) {
+            case Prototype(var owned) -> {
+                var cached = patch.apply(owned);
+                while (first < steps.size() && steps.get(first) instanceof Fixed(var action)) {
+                    action.accept(cached);
+                    first++;
                 }
-                target.mergeCompound(data);
-                var decoded = PaperItemel.valid(NBT.itemStackFromNBT(full));
-                if (!full.equals(NBT.itemStackToNBT(decoded))) throw new IllegalArgumentException("Lossy components-snbt");
-                return decoded;
-            };
-        }
-        if (custom != null) {
-            var data = compound(custom, "custom-data-snbt");
-            steps.add(fixed(item -> NBT.modify(item, tag -> {
-                tag.mergeCompound(data);
-            })));
-        }
-        for (var action : List.of("remove-components", "reset-components")) {
-            var ids = fields.remove(action);
-            if (ids == null) continue;
-            for (var value : ids.asSequence()) {
-                var id = claim(used, string(value));
-                var type = Objects.requireNonNull(Registry.DATA_COMPONENT_TYPE.get(key(id)), id);
-                steps.add(fixed(item -> {
-                    if (action.equals("remove-components")) item.unsetData(type);
-                    else item.resetData(type);
-                }));
+                if (first >= dataEnd) validate(cached);
+                create = (player, context) -> cached.clone();
             }
+            case Dynamic(var supplier) -> create = (player, context) -> patch.apply(supplier.build(player, context));
         }
-        var maximum = typed.remove("minecraft:max_damage");
-        if (maximum != null) steps.add(component("minecraft:max_damage", maximum, codecs, engine));
-        var textSteps = new ArrayList<Step>();
-        var callbacks = new ArrayList<Step>();
-        typed.forEach((id, value) -> {
-            var step = component(id, value, codecs, engine);
-            if (codecs.containsKey(id)) callbacks.add(step);
-            else if (Set.of("minecraft:custom_name", "minecraft:item_name", "minecraft:lore").contains(id)) textSteps.add(step);
-            else steps.add(step);
-        });
-        if (!callbacks.isEmpty()) {
-            steps.addAll(textSteps);
-            steps.addAll(callbacks);
-        }
-        var amount = fields.remove("amount");
-        if (amount != null) steps.add(number(amount, ItemStack::setAmount, 1, 99));
-        int lastDataStep = steps.size();
-        if (callbacks.isEmpty()) steps.addAll(textSteps);
-        if (fields.size() != 0) throw new IllegalArgumentException("Unknown fields: " + fields.entries().keySet());
-        var prototype = base.prototype();
-        int firstRenderStep = 0;
-        if (prototype != null) {
-            prototype = patch.apply(prototype);
-            while (firstRenderStep < steps.size() && steps.get(firstRenderStep) instanceof Fixed(var action)) {
-                action.accept(prototype);
-                firstRenderStep++;
-            }
-            if (firstRenderStep >= lastDataStep) validate(prototype);
-        }
-        var remaining = List.copyOf(steps.subList(firstRenderStep, steps.size()));
-        var cached = prototype;
-        var rawPatch = patch;
+        var remaining = List.copyOf(steps.subList(first, steps.size()));
+        boolean validateRender = base instanceof Dynamic || !remaining.isEmpty();
         return (player, context) -> {
             Objects.requireNonNull(player);
             Objects.requireNonNull(context);
             try {
-                var item = cached == null ? rawPatch.apply(Objects.requireNonNull(base.supplier()).build(player, context)) : cached.clone();
+                var item = create.build(player, context);
                 for (var step : remaining) step.apply(player, context, item);
-                if (cached == null || !remaining.isEmpty()) validate(item);
+                if (validateRender) validate(item);
                 return item;
             } catch (RuntimeException failure) {
                 throw new ItemRenderException("item: " + failure.getMessage(), failure);
@@ -179,170 +72,15 @@ final class PaperPlan {
     }
 
     private static void validate(ItemStack item) {
-        if (item.getAmount() < 1 || item.getAmount() > item.getMaxStackSize())
+        if (item.getAmount() < 1 || item.getAmount() > item.getMaxStackSize()) {
             throw new IllegalArgumentException("amount exceeds effective stack bounds");
-        var maxDamage = item.getData(io.papermc.paper.datacomponent.DataComponentTypes.MAX_DAMAGE);
+        }
+        var maxDamage = item.getData(DataComponentTypes.MAX_DAMAGE);
         if (maxDamage != null) {
-            var damage = item.getData(io.papermc.paper.datacomponent.DataComponentTypes.DAMAGE);
-            if (item.getMaxStackSize() > 1 || (damage != null && damage > maxDamage))
+            var damage = item.getData(DataComponentTypes.DAMAGE);
+            if (item.getMaxStackSize() > 1 || (damage != null && damage > maxDamage)) {
                 throw new IllegalArgumentException("Incompatible max_damage, damage or max_stack_size");
+            }
         }
-    }
-
-    private static de.tr7zw.changeme.nbtapi.iface.ReadableNBT compound(YamlElement node, String path) {
-        try {
-            var input = string(node);
-            if (input.length() > 1_048_576) throw new IllegalArgumentException("SNBT exceeds 1048576 characters");
-            return NBT.parseNBT(input);
-        } catch (ExceptionInInitializerError | NoClassDefFoundError unavailable) {
-            throw new UnsupportedItemFeatureException(path + ": Item-NBT-API unavailable", unavailable);
-        } catch (RuntimeException failure) {
-            throw new ItemParseException(path + ": invalid SNBT compound", failure);
-        }
-    }
-
-    private static String claim(Set<String> used, String key) {
-        var id = key(key).toString();
-        var conflictKey = id.equals("minecraft:hide_tooltip") && Registry.DATA_COMPONENT_TYPE.get(key(id)) != null
-            ? "minecraft:tooltip_display" : id;
-        if (!used.add(conflictKey)) throw new IllegalArgumentException("Conflicting component: " + id);
-        return id;
-    }
-
-    private static Step fixed(Consumer<ItemStack> action) {
-        return new Fixed(action);
-    }
-
-    private static int integer(@org.jetbrains.annotations.Nullable Object value, int minimum, int maximum) {
-        if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
-            || value instanceof Float || value instanceof Double || value instanceof BigDecimal
-            || value instanceof java.math.BigInteger)) throw new IllegalArgumentException("Expected numeric value");
-        int result = new BigDecimal(value.toString()).intValueExact();
-        if (result < minimum || result > maximum) throw new IllegalArgumentException("Expected " + minimum + ".." + maximum);
-        return result;
-    }
-
-    private static Step number(YamlElement node, ObjIntConsumer<ItemStack> setter, int minimum, int maximum) {
-        if (node.isMapping() && node.asMapping().entries().keySet().equals(Set.of("context"))) {
-            var key = string(required(node.asMapping(), "context"));
-            if (key.isBlank()) throw new IllegalArgumentException("Empty context key");
-            return (p, c, i) -> {
-                try {
-                    setter.accept(i, integer(c.get(key), minimum, maximum));
-                } catch (RuntimeException failure) {
-                    throw new IllegalArgumentException("context." + key, failure);
-                }
-            };
-        }
-        int value = integer(node.asScalar().value(), minimum, maximum);
-        return fixed(item -> setter.accept(item, value));
-    }
-
-    private static ComponentTemplate<Player> text(ItemCompileContext<Player, ItemStack> context, YamlElement value) {
-        return context.lexel().parse(context.bind(value, ComponentDefinition.class));
-    }
-
-    private static Step component(
-        String id,
-        YamlElement node,
-        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
-        PaperItemel engine
-    ) {
-        try {
-            var step = compileComponent(id, node, codecs, engine);
-            if (step instanceof Fixed(var action)) {
-                return fixed(item -> {
-                    try {
-                        action.accept(item);
-                    } catch (RuntimeException failure) {
-                        throw new IllegalArgumentException("components." + id, failure);
-                    }
-                });
-            }
-            return (player, context, item) -> {
-                try {
-                    step.apply(player, context, item);
-                } catch (RuntimeException failure) {
-                    throw new IllegalArgumentException("components." + id, failure);
-                }
-            };
-        } catch (UnsupportedItemFeatureException unsupported) {
-            throw unsupported;
-        } catch (RuntimeException failure) {
-            throw new ItemParseException("components." + id, failure);
-        }
-    }
-
-    private static Step compileComponent(
-        String id,
-        YamlElement node,
-        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
-        PaperItemel engine
-    ) {
-        var context = new ItemCompileContext<Player, ItemStack>(engine.gaml(), engine.lexel(), id, "components." + id);
-        var codec = codecs.get(id);
-        if (codec != null) {
-            return Objects.requireNonNull(codec.compile(node, context), "Codec returned null: " + id)::apply;
-        }
-        if (PaperComponents.KEYS.contains(id)) return fixed(PaperComponents.compile(node, context));
-        if (id.equals("minecraft:tooltip_display") && node.isMapping()) {
-            return fixed(PaperComponents.tooltip(node, context));
-        }
-        return switch (id) {
-            case "minecraft:custom_name", "minecraft:item_name" -> {
-                var text = text(context, node);
-                yield (p, c, i) -> i.editMeta(meta -> {
-                    var rendered = text.build(p, c);
-                    if (id.equals("minecraft:item_name")) meta.itemName(rendered);
-                    else meta.customName(rendered);
-                });
-            }
-            case "minecraft:lore" -> {
-                var lines = node.asSequence().elements().stream().map(line -> text(context, line)).toList();
-                yield (p, c, i) -> i.lore(lines.stream().map(line -> line.build(p, c)).toList());
-            }
-            case "minecraft:max_stack_size" -> number(node, (i, n) -> i.editMeta(m -> m.setMaxStackSize(n)), 1, 99);
-            case "minecraft:damage", "minecraft:max_damage" -> number(node, (i, n) -> {
-                if (!i.editMeta(Damageable.class, m -> {
-                    if (id.equals("minecraft:max_damage")) m.setMaxDamage(n);
-                    else m.setDamage(n);
-                })) throw new IllegalArgumentException(id);
-            }, id.equals("minecraft:damage") ? 0 : 1, Integer.MAX_VALUE);
-            case "minecraft:item_model" -> {
-                var model = key(string(node));
-                yield fixed(i -> i.editMeta(m -> m.setItemModel(model)));
-            }
-            case "minecraft:unbreakable", "minecraft:enchantment_glint_override", "minecraft:tooltip_display" -> {
-                if (!(node.asScalar().value() instanceof Boolean b)) throw new IllegalArgumentException(id);
-                yield fixed(i -> i.editMeta(m -> {
-                    switch (id) {
-                        case "minecraft:unbreakable" -> m.setUnbreakable(b);
-                        case "minecraft:tooltip_display" -> m.setHideTooltip(b);
-                        default -> m.setEnchantmentGlintOverride(b);
-                    }
-                }));
-            }
-            case "minecraft:enchantments" -> {
-                var levels = new HashMap<org.bukkit.enchantments.Enchantment, Integer>();
-                for (var entry : node.asMapping()) {
-                    var enchant = Objects.requireNonNull(io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT).get(key(entry.getKey())), entry.getKey());
-                    var level = integer(entry.getValue().asScalar().value(), 1, 255);
-                    if (levels.putIfAbsent(enchant, level) != null) throw new IllegalArgumentException(id);
-                }
-                yield fixed(i -> i.editMeta(m -> {
-                    m.removeEnchantments();
-                    levels.forEach((e, l) -> m.addEnchant(e, l, true));
-                }));
-            }
-            case "minecraft:custom_model_data" -> {
-                try {
-                    ItemMeta.class.getMethod("getCustomModelDataComponent");
-                } catch (NoSuchMethodException absent) {
-                    throw new UnsupportedItemFeatureException(id, absent);
-                }
-                yield fixed(PaperComponents.modelData(node, context));
-            }
-            default -> throw new IllegalArgumentException("Unknown component: " + id);
-        };
     }
 }

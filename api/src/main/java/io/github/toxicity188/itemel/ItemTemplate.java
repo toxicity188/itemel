@@ -7,6 +7,7 @@
 
 package io.github.toxicity188.itemel;
 
+import io.github.toxicity188.itemel.exception.ItemRenderException;
 import io.github.toxicity188.lexel.context.Context;
 
 /**

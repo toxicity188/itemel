@@ -18,7 +18,7 @@ custom-data-snbt: '{example:{levels:[I;1,2]}}'
 
 Choose either `material` or `source`. Material names default to the minecraft namespace. AIR and non-items fail. The built-in `minecraft` source and resolvers registered with `builder.source(type, (id, player, context) -> stack)` require exactly `{type: namespace, id: identifier}` with a nonblank string ID. The resolver returns a borrowed nonempty item at render time. Itemel clones the result.
 
-For `sourceProvider`, only `type` is reserved. The provider owns the remaining mapping. For example, `source: {type: catalog, id: reward}` binds to `Base(String id)` in the [provider example](api.md#bind-provider-payloads-once). To supply arbitrary fields from Java, call `source(type, yamlMapping)` without including `type` in the mapping. The declaration retains all provider fields and component payloads as detached YAML trees. Fixed native component records bind during compilation.
+For `sourceProvider`, only `type` is reserved. The provider owns the remaining mapping. For example, `source: {type: catalog, id: reward}` binds to `Base(String id)` in the [provider example](api.md#bind-provider-payloads-once). To supply arbitrary fields from Java, call `source(type, yamlMapping)` without including `type` in the mapping. The declaration retains all provider fields and component payloads as detached YAML trees. Fixed native component records bind during compilation. Explicit YAML nulls are rejected throughout the declaration, including nested provider data. Omit an optional field to leave it unset.
 
 | Field | Component | Value |
 | --- | --- | --- |

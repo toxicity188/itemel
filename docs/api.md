@@ -2,6 +2,32 @@
 
 The generic API lives in `io.github.toxicity188.itemel`. In `Itemel<P, I>`, `P` is the recipient and `I` is the platform item. On Paper, call `PaperItemel.builder(lexel).create()` after server registries are ready. Supply your plugin's configured `Lexel<Player>` and perform item operations on the Paper server thread.
 
+## Package migration
+
+This checkout reorganizes the previous flat API. The Gradle coordinates are unchanged. Update imports and recompile plugins and libraries that reference moved types, including references in generic type tokens, reflective class names and adapter registrations. Old binaries can fail to link. Existing declaration and snapshot YAML needs no migration.
+
+All packages below are relative to `io.github.toxicity188.itemel`. Each moved type previously lived directly in that package.
+
+| Package | Types |
+| --- | --- |
+| Root, unchanged | `Itemel`, `ItemelBuilder`, `ItemBuilder`, `ItemTemplate`, `ItemRegistry` |
+| `definition` | `ItemDefinition` and the new `ItemComponent` enum |
+| `provider` | `ItemSource`, `ItemSourceProvider`, `ItemCompileContext`, `ItemComponentCodec` (including `Contextual`), `ItemModifier` |
+| `snapshot` | `ItemSnapshot` |
+| `gaml` | `ItemelGaml` |
+| `exception` | `ItemParseException`, `ItemRenderException`, `UnsupportedItemFeatureException` |
+| `paper`, unchanged | `PaperItemel`, `PaperItemelGaml` |
+
+For example, replace a root wildcard import with explicit imports for the types used by your plugin.
+
+```java
+import io.github.toxicity188.itemel.ItemTemplate;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.gaml.ItemelGaml;
+import io.github.toxicity188.itemel.paper.PaperItemel;
+import io.github.toxicity188.itemel.snapshot.ItemSnapshot;
+```
+
 ## Share a host binder
 
 ```java
@@ -27,6 +53,9 @@ var reward = template.build(player, Context.builder().put("quantity", 3).build()
 | Call | Contract |
 | --- | --- |
 | `engine.itemBuilder()` | Returns a mutable declaration builder. Choose one base using `material(value)` or `source(type, id)`. |
+| `builder.source(type, payload, payloadType)` | Encode a mapping through the host using a class or exact type token. The mapping must omit the reserved `type` key. |
+| `builder.damage(n)`, `builder.damageFromContext(key)`, `builder.maxDamage(n)` | Set damage in durability points. The compiler applies the maximum before damage. |
+| `builder.maxStackSize(n)`, `builder.itemModel(key)`, `builder.hideTooltip(flag)` | Set the stack limit, model key or tooltip visibility using the matching YAML shorthand. |
 | `builder.field(key, value)`, `builder.component(key, value)` | Supply a gaml `YamlElement` for a top-level field or an entry under `components`, respectively. Both use the YAML schema. |
 | `builder.component(key, value, type)` | Encode a payload immediately using the host serializer and a `Class<T>` or `TypeToken<T>`. |
 | `builder.name(value)`, `builder.itemName(value)` | Set the custom or vanilla item name from a string or a localized `ComponentDefinition`. |
@@ -76,7 +105,7 @@ var engine = PaperItemel.builder(gaml, lexel)
     })
     .create();
 var template = engine.itemBuilder()
-    .source("catalog", "reward")
+    .source("catalog", new Base("reward"), Base.class)
     .component("example:counts", List.of(new Quantity(3)), new TypeToken<List<Quantity>>() {})
     .build();
 ```
@@ -85,8 +114,10 @@ Here `catalog` is a host-owned `Map<String, ItemStack>`. The source compiler rec
 
 Both `sourceProvider` and `component` accept a class or an exact type token. Supply a function of the configuration alone or of the configuration and `ItemCompileContext`. The context exposes `gaml()`, `lexel()`, `providerId()`, `path()` and `bind(node, type)`. For variable shapes, omit the type and provide a two-argument compiler receiving the detached YAML tree and context. The legacy resolver and codec signatures remain available.
 
+Use `ItemComponent.DAMAGE.id()` for the canonical key `minecraft:damage` and `ItemComponent.DAMAGE.alias()` for the shorthand `damage`. Components without shorthand return null from `alias()`. The builder accepts plugin component IDs as strings.
+
 ## Errors and persistence
 
 Handle `ItemParseException` when compiling configuration. Its subtype `UnsupportedItemFeatureException` identifies unavailable platform features. Render-time failures such as a missing dynamic quantity surface as `ItemRenderException`. Validate a replacement engine before making it available to players.
 
-Persist an `ItemDefinition` to render it for future recipients. To capture an already rendered stack, call `engine.snapshot(item)`. Pass the detached `ItemSnapshot` to `engine.restore(snapshot)` to obtain a fresh stack on the same Minecraft version. See [gaml binding and snapshot format](schema.md#binding) for adapter registration.
+Persist an `ItemDefinition` to render it for future recipients. To capture an already rendered stack, call `engine.snapshot(item)`. Use `ItemSnapshot.snbt(version, data)` when wrapping an existing full native compound. The three-argument constructor accepts `ItemSnapshot.SNBT` as its format. Neither form parses the payload until restoration. Pass the detached `ItemSnapshot` to `engine.restore(snapshot)` to obtain a fresh stack on the same Minecraft version. See [gaml binding and snapshot format](schema.md#binding) for adapter registration.

@@ -5,7 +5,9 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.exception;
+
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Reports rendering failure with the declaration path and original cause.
@@ -19,7 +21,7 @@ public final class ItemRenderException extends IllegalArgumentException {
      * @param cause   underlying failure, if available
      * @since 1.0.0
      */
-    public ItemRenderException(String message, @org.jetbrains.annotations.Nullable Throwable cause) {
+    public ItemRenderException(String message, @Nullable Throwable cause) {
         super(message, cause);
     }
 }

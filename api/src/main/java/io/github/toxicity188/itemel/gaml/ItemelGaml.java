@@ -5,17 +5,20 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.gaml;
 
 import io.github.toxicity188.gaml.GamlBuilder;
 import io.github.toxicity188.gaml.adapter.YamlDeserializer;
 import io.github.toxicity188.gaml.annotation.SerializedName;
 import io.github.toxicity188.gaml.reflect.TypeToken;
 import io.github.toxicity188.gaml.tree.YamlNull;
+import io.github.toxicity188.itemel.ItemTemplate;
+import io.github.toxicity188.itemel.Itemel;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.snapshot.ItemSnapshot;
 import io.github.toxicity188.lexel.gaml.LexelGaml;
 
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Registers exact declaration, snapshot and executable template bindings.
@@ -70,8 +73,9 @@ public final class ItemelGaml {
             var value = new Snapshot(item.format(), item.minecraftVersion(), item.data());
             return context.serialize(value, Snapshot.class);
         }).registerDeserializer(ItemSnapshot.class, (node, type, context) -> {
+            // The record requires all three keys. Reject extras and scalar coercion even on permissive hosts.
             var fields = node.asMapping().entries();
-            if (!fields.keySet().equals(Set.of("format", "minecraft-version", "data"))
+            if (fields.size() != 3
                 || fields.values().stream().anyMatch(value -> !(value.asScalar().value() instanceof String))) {
                 throw new IllegalArgumentException("Invalid snapshot fields at " + context.path());
             }

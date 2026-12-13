@@ -4,9 +4,11 @@
 
 Itemel is a reusable Java library for compiling declarative item definitions into contextual item templates. It combines gaml's YAML binding, Lexel's Adventure text templates and shared Context, and Paper's item APIs with Item-NBT-API for advanced data. Its main contract is `(P, Context) -> I`; on Paper this is `(Player, Context) -> ItemStack`. A source is compiled once and rendered for individual recipients. A future Dialog UI library will consume Itemel and Lexel together; no Dialog, inventory GUI, UI navigation, command framework or screen implementation belongs in Itemel.
 
-Use project name `itemel`, group and base package `io.github.toxicity188.itemel`, initial version `1.0.0`, and MIT licensing unless existing repository instructions specify otherwise. Only two Gradle subprojects are in scope: `api` and `paper`. Do not add Fabric, Bukkit/Spigot-specific alternatives, Velocity, NeoForge, Kotlin DSL, a separate gaml module, a test-plugin subproject, or any independent plugin/mod bootstrap. Consumers initialize Itemel in their own plugin lifecycle. Test fixtures and an isolated artifact consumer may live under test sources or a standalone verification directory without becoming additional published modules.
+Use project name `itemel`, group and base package `io.github.toxicity188.itemel`, the version in `gradle.properties`, and MIT licensing unless existing repository instructions specify otherwise. Only two Gradle subprojects are in scope: `api` and `paper`. Do not add Fabric, Bukkit/Spigot-specific alternatives, Velocity, NeoForge, Kotlin DSL, a separate gaml module, a test-plugin subproject, or any independent plugin/mod bootstrap. Consumers initialize Itemel in their own plugin lifecycle. Test fixtures and an isolated artifact consumer may live under test sources or a standalone verification directory without becoming additional published modules.
 
 Read repository instructions, existing source, dependencies and tests before changing anything. Preserve user changes and style. Prefer the smallest cohesive implementation, reuse public APIs and do not introduce NMS or CraftBukkit dependencies. Reports and communication are Korean; source identifiers, Javadoc, README and guides are English. Do not commit, push, release, publish remotely, or modify upstream repositories without explicit permission.
+
+Apply the repository skills in `.agents/skills/code-formatting/SKILL.md` and `.agents/skills/java-code-style/SKILL.md`. Keep Java source in UTF-8 with LF endings and four-space indentation. Use one field per line for multi-field records. Import types unless names collide. Give each package an English `package-info.java` with `@NotNullByDefault`. Document public ownership, callback timing, nullability, failure modes and introduction versions. Keep the migration table in `docs/api.md` and the standalone consumer synchronized with package changes.
 
 ## 2. Reference projects and dependency verification
 
@@ -51,17 +53,19 @@ public interface Itemel<P, I> {
     ItemBuilder<P, I> itemBuilder();
     ItemRegistry<P, I> registry();
     Lexel<P> lexel();
+    Gaml gaml();
     ItemSnapshot snapshot(I item);
     I restore(ItemSnapshot snapshot);
     ItemelBuilder<P, I> newBuilder();
 }
 ```
 
-Paper entry point: `PaperItemel.builder(Lexel<Player>)` returns a typed builder for `Player, ItemStack`. An optional generic-recipient factory is acceptable only if needed and it does not force a Player cast. Accept the caller's existing Lexel, retaining its locale, dictionary, placeholder and query registrations. Do not create a separate Lexel automatically or require a JavaPlugin instance merely to compile templates. Consumers bootstrap directly, e.g.:
+Use `PaperItemel.builder(gaml, lexel)` to retain the host Gaml and Lexel by identity through engine creation and `newBuilder()`. The one-argument overload creates a binder with `ItemelGaml.builder().create()`. Preserve exact host adapters when binding nested templates. Consumers bootstrap directly after Paper registries are available.
 
 ```java
 var lexel = BukkitLexel.builder().create();
-var itemel = PaperItemel.builder(lexel).create();
+var gaml = ItemelGaml.builder().create();
+var itemel = PaperItemel.builder(gaml, lexel).create();
 var template = itemel.itemBuilder()
     .material("minecraft:diamond_sword")
     .amount(1)
@@ -114,17 +118,22 @@ custom-data-snbt: '{myplugin:{id:"dragon_sword",level:10}}'
 
 ### Sources and named item registry
 
-Exactly one base source: `material` or `source: {type: ..., id: ...}`. Built-in minecraft source and public custom `ItemSource<P,I>` registration are sufficient; no ItemsAdder/Oraxen/Nexo dependency or implementation in first release. Resolve static source identifiers at compile time where possible. Dynamic source suppliers receive player and Context, are evaluated only at render, and their results are copied before modification. Unknown source type/id and null/empty result fail with useful diagnostics. A custom source may describe whether it is static only if it guarantees a stable owned prototype. Do not cache arbitrary callbacks.
+Choose exactly one base with `material` or `source`. The built-in Minecraft source and legacy `ItemSource` resolvers require exactly `type` and `id`. An `ItemSourceProvider` receives the detached mapping without `type` and binds it once through the host Gaml. Keep variable payloads as YAML trees. Use gaml records for closed schemas and select sealed variants by shape. Resolve static source identifiers at compile time where possible. Dynamic source suppliers receive player and Context, are evaluated only at render, and their results are copied before modification. Unknown source type/id and null/empty result fail with useful diagnostics. A custom source may describe whether it is static only if it guarantees a stable owned prototype. Do not cache arbitrary callbacks.
 
 Provide `ItemRegistry<P,I>` with `get`, `contains`, `keys`, `entries` and a builder supporting definitions and optional callback templates, `putAll`, `remove`; reject duplicates rather than silently overwrite. Source-based definitions recompile against new engine settings. Missing key lookup returns null or a documented Optional, while explicit references to missing keys fail. Named items may be loaded from a top-level `items` mapping. Do not add recursive inheritance/references merely for convenience; if named references are offered, resolve forward references safely and bound cycles/depth, with path diagnostics. No separate item YAML configuration reload service needed: consumers load definitions through gaml, build and validate a new Itemel, then swap references. Document that existing compiled templates retain their original engine.
 
 ## 6. Component codec and modifier registry
 
-Provide a registry keyed by canonical namespaced component ID. Suggested SPI:
+Register built-ins and extensions by canonical ID using the same contextual compilation contract. Adapt legacy three-argument codecs at registration.
 
 ```java
 public interface ItemComponentCodec<P, I> {
-    ItemModifier<P, I> compile(YamlElement element, ItemCompileContext<P, I> context);
+    ItemModifier<P, I> compile(YamlElement element, Lexel<P> lexel, String path);
+
+    @FunctionalInterface
+    interface Contextual<P, I> {
+        ItemModifier<P, I> compile(YamlElement element, ItemCompileContext<P, I> context);
+    }
 }
 @FunctionalInterface
 public interface ItemModifier<P, I> {
@@ -160,7 +169,7 @@ For non-text values support literals and an explicit typed Context-reference for
 
 ## 9. Compilation, rendering, performance and errors
 
-Compile declarative schema, registry/source lookup, text templates, typed codecs and raw patches once. Validate static material, item validity, static components and conflicting keys before handing a template to callers when platform state permits. Use a deterministic compile/render plan: create/copy base -> apply raw patches and custom data -> apply typed operations and remove/reset in validated order -> evaluate dynamic text and scalar modifiers -> validate final stack/count -> return owned item. Static stages can be hoisted into a cached prototype only when that preserves precedence and behavior; no static stage may depend on player/context or dynamic source output. Never let a failure return a partially built item or mutate caller-owned state. Clone the static prototype every render, including entirely static templates. Do not cache per-player output. Avoid per-render YAML parsing, SNBT parsing, reflection lookup and repeated ItemMeta/NBT round trips; measure before adding complexity. Do not assume Paper APIs are thread-safe merely because a template is reusable.
+Compile declarative schema, registry/source lookup, text templates, typed codecs and raw patches once. Validate static material, item validity, static components and conflicting keys before handing a template to callers when platform state permits. Follow the application order in section 11. Validate the final stack and count before returning an owned item. Static stages can be hoisted into a cached prototype only when that preserves precedence and behavior; no static stage may depend on player/context or dynamic source output. Never let a failure return a partially built item or mutate caller-owned state. Clone the static prototype every render, including entirely static templates. Do not cache per-player output. Avoid per-render YAML parsing, SNBT parsing, reflection lookup and repeated ItemMeta/NBT round trips; measure before adding complexity. Do not assume Paper APIs are thread-safe merely because a template is reusable.
 
 Provide `ItemParseException`, `ItemRenderException` and contextual unsupported-feature diagnostics (subtype if useful). Include definition or registry key, YAML path/component ID, and underlying cause. Distinguish schema errors, unavailable version features and runtime callback failures. Never swallow errors or return AIR as fallback. Define whether null/empty snapshot input is rejected; initial scope rejects it unless explicit documented support is added. Keep callback/render state local. Public APIs describe ownership, mutation, nullability, threading, exceptions and caching.
 
@@ -170,7 +179,7 @@ Provide `ItemelGaml` in api for definition and snapshot serializers/deserializer
 
 ### Snapshot format
 
-Use explicit format and data version metadata, with an SNBT representation produced by Item-NBT-API as the human-inspectable baseline. Example (illustrative, actual NBT structure/version from runtime):
+Create snapshots with `ItemSnapshot.snbt(version, data)` and use `ItemSnapshot.SNBT` for the format identifier. Preserve explicit format and data version metadata, with an SNBT representation produced by Item-NBT-API as the human-inspectable baseline. Example (illustrative, actual NBT structure/version from runtime):
 
 ```yaml
 format: snbt
@@ -183,7 +192,11 @@ Preserve embedded DataVersion and all fields produced by upstream; never fabrica
 
 ## 11. Paper implementation and external lifecycle
 
-Suggested packages: `io.github.toxicity188.itemel` (Itemel, ItemelBuilder, ItemBuilder, ItemTemplate), `.config`, `.component`, `.source`, `.registry`, `.gaml`, `.exception`; Paper entry point `io.github.toxicity188.itemel.paper.PaperItemel` with small internal codec, version/capability, source and NBT classes. Match actual code conventions, not a mandatory directory explosion. No JavaPlugin subclass, plugin.yml, paper-plugin.yml, auto-registration, listener, command, scheduler, GUI or server singleton owned by Itemel. Consumers create the engine after server registries are available, on the correct platform thread, and decide how to send/give/display items. Optional integrations are explicit. If using relocated Item-NBT-API, verify initialization works when embedded in a consumer plugin, and do not rely on a plugin named NBTAPI unless explicitly documented as an external dependency. Do not introduce NMS reflection of your own merely to duplicate NBT-API. Keep newer Paper-only API linkage confined to the code paths that actually use it.
+Keep Itemel, ItemelBuilder, ItemBuilder, ItemTemplate and ItemRegistry at the root. Put declarations and component keys in `definition`, extension contracts in `provider`, detached item data in `snapshot`, bindings in `gaml` and failures in `exception`. Keep PaperItemel and PaperItemelGaml in `paper`.
+
+Use ItemDefinition constants and ItemComponent IDs and aliases for schema keys. PaperCodecs registers each compiler and its phase. PaperComponents binds native records. PaperCompiler checks conflicts and orders modifiers. PaperPatch owns raw and custom SNBT merges. PaperPlan caches the fixed prefix and validates owned stacks. Apply raw patches, custom data, removals, resets, maximum damage and other data in that order. Apply text before extension callbacks and amount after them. Without callbacks, apply amount before text. Sort each component phase by canonical ID. Never hoist a provider or extension callback into a prototype.
+
+No JavaPlugin subclass, plugin.yml, paper-plugin.yml, auto-registration, listener, command, scheduler, GUI or server singleton owned by Itemel. Consumers create the engine after server registries are available, on the correct platform thread, and decide how to send/give/display items. Optional integrations are explicit. If using relocated Item-NBT-API, verify initialization works when embedded in a consumer plugin, and do not rely on a plugin named NBTAPI unless explicitly documented as an external dependency. Do not introduce NMS reflection of your own merely to duplicate NBT-API. Keep newer Paper-only API linkage confined to the code paths that actually use it.
 
 ## 12. Verification
 

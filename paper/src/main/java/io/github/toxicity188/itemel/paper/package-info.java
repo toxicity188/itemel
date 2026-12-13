@@ -6,9 +6,11 @@
  */
 
 /**
- * Paper implementation. Create engines after server registries are available. Compile, render,
- * snapshot and restore on the server thread. Every successful build or restore returns an owned stack.
+ * Paper engine and concrete item bindings. Create engines after server registries are available.
+ * Compile, render, snapshot and restore on the server thread. Every successful build or restore returns an owned stack.
  * @since 1.0.0
  */
-@org.jetbrains.annotations.NotNullByDefault
+@NotNullByDefault
 package io.github.toxicity188.itemel.paper;
+
+import org.jetbrains.annotations.NotNullByDefault;

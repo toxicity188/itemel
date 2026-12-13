@@ -5,11 +5,12 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.provider;
 
 import io.github.toxicity188.gaml.Gaml;
 import io.github.toxicity188.gaml.reflect.TypeToken;
 import io.github.toxicity188.gaml.tree.YamlElement;
+import io.github.toxicity188.itemel.exception.ItemParseException;
 import io.github.toxicity188.lexel.Lexel;
 
 import java.util.Objects;

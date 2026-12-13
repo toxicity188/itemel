@@ -5,9 +5,10 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.provider;
 
 import io.github.toxicity188.gaml.tree.YamlElement;
+import io.github.toxicity188.itemel.ItemTemplate;
 
 /**
  * Compiles a source mapping once on the platform thread.

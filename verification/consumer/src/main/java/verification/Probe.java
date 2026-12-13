@@ -8,12 +8,21 @@
 package verification;
 
 import io.github.toxicity188.gaml.GamlBuilder;
-import io.github.toxicity188.itemel.*;
+import io.github.toxicity188.gaml.tree.YamlScalar;
+import io.github.toxicity188.itemel.ItemTemplate;
+import io.github.toxicity188.itemel.Itemel;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.exception.ItemParseException;
+import io.github.toxicity188.itemel.exception.ItemRenderException;
+import io.github.toxicity188.itemel.exception.UnsupportedItemFeatureException;
+import io.github.toxicity188.itemel.gaml.ItemelGaml;
 import io.github.toxicity188.itemel.paper.PaperItemel;
+import io.github.toxicity188.itemel.paper.PaperItemelGaml;
 import io.github.toxicity188.lexel.Lexel;
 import io.github.toxicity188.lexel.context.Context;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Proxy;
@@ -54,6 +63,7 @@ public final class Probe {
         var engine = PaperItemel.builder(lexel).create();
         var gaml = ItemelGaml.registerDefinitions(new GamlBuilder()).create();
         var context = Context.builder().put("count", 2).build();
+        verifyOrder(engine, player, context);
         var declaration = gaml.fromYaml("""
             material: minecraft:stone
             amount: {context: count}
@@ -169,12 +179,18 @@ public final class Probe {
             || !data.getStrings().equals(java.util.List.of("test"))) {
             throw new AssertionError("Omitted model lists");
         }
-        var concrete = io.github.toxicity188.itemel.paper.PaperItemelGaml.registerItems(new GamlBuilder(), engine).create();
-        var serialized = concrete.toYaml(pick, org.bukkit.inventory.ItemStack.class);
-        if (!pick.equals(concrete.fromYaml(serialized, org.bukkit.inventory.ItemStack.class))) throw new AssertionError("stack YAML");
+        var concrete = PaperItemelGaml.registerItems(new GamlBuilder(), engine).create();
+        var serialized = concrete.toYaml(pick, ItemStack.class);
+        if (!pick.equals(concrete.fromYaml(serialized, ItemStack.class))) throw new AssertionError("stack YAML");
 
         for (String fields : new String[]{
             "name: Pick\namount: 2",
+            "amount: {context: count, extra: 1}",
+            "damage: {context: 4}",
+            "max-damage: 5\ndamage: 6",
+            "components: {unknown: 1}",
+            "components: {damage: 1, minecraft:damage: 2}",
+            "components: {tooltip_display: false}\nhide-tooltip: true",
             "components: {food: {nutrition: 1.5, saturation: 1}}",
             "components: {food: {nutrition: 1, saturation: 1, typo: true}}",
             "components: {consumable: {seconds: -1}}",
@@ -255,7 +271,7 @@ public final class Probe {
         } else if (!engine.snapshot(engine.parse(tooltip).build(player)).data().contains("hidden_components"))
             throw new AssertionError("tooltip display");
 
-        var token = new io.github.toxicity188.gaml.reflect.TypeToken<ItemTemplate<Player, org.bukkit.inventory.ItemStack>>() {
+        var token = new io.github.toxicity188.gaml.reflect.TypeToken<ItemTemplate<Player, ItemStack>>() {
         };
         var binding = ItemelGaml.registerTemplates(new GamlBuilder(), engine, token).create();
         try {
@@ -269,6 +285,52 @@ public final class Probe {
             throw new AssertionError("nested generic binding");
     }
 
-    public record Nested(java.util.Map<String, java.util.List<ItemTemplate<Player, org.bukkit.inventory.ItemStack>>> items) {
+    private static void verifyOrder(Itemel<Player, ItemStack> engine, Player player, Context values) {
+        var calls = new StringBuilder();
+        var extended = engine.newBuilder()
+            .component("test:z", (node, context) -> (recipient, data, item) -> {
+                calls.append('z');
+                item.setAmount(3);
+            })
+            .component("test:a", (node, context) -> (recipient, data, item) -> {
+                if (item.getItemMeta().customName() == null || item.getAmount() != 1 || item.getMaxStackSize() != 8) {
+                    throw new AssertionError("Expected native data and text before callbacks, amount after callbacks");
+                }
+                calls.append('a');
+            })
+            .create();
+        var template = extended.itemBuilder()
+            .material("stone")
+            .component("test:z", new YamlScalar(true))
+            .component("test:a", new YamlScalar(true))
+            .maxStackSize(8)
+            .amount(4)
+            .name("Order")
+            .build();
+        if (!calls.isEmpty()) throw new AssertionError("Callback ran while compiling");
+        if (template.build(player).getAmount() != 4 || template.build(player).getAmount() != 4
+            || !calls.toString().equals("azaz")) {
+            throw new AssertionError("Callback order or count");
+        }
+        var dynamic = engine.itemBuilder()
+            .material("diamond_pickaxe")
+            .damageFromContext("count")
+            .maxDamage(5000)
+            .hideTooltip(true)
+            .itemModel("fixture:pick")
+            .build();
+        var fixed = engine.itemBuilder()
+            .material("diamond_pickaxe")
+            .maxDamage(5000)
+            .damage(2)
+            .hideTooltip(true)
+            .itemModel("fixture:pick")
+            .build();
+        if (!fixed.build(player).equals(dynamic.build(player, values))) {
+            throw new AssertionError("Literal and context damage differ");
+        }
+    }
+
+    public record Nested(java.util.Map<String, java.util.List<ItemTemplate<Player, ItemStack>>> items) {
     }
 }

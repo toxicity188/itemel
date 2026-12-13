@@ -5,23 +5,15 @@
  * See LICENSE.md for the full license text.
  */
 
-package io.github.toxicity188.itemel;
+package io.github.toxicity188.itemel.exception;
+
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Reports compilation failure with the declaration path and original cause.
  * @since 1.0.0
  */
-public class ItemParseException extends IllegalArgumentException {
-    /**
-     * Reports an invalid declaration.
-     *
-     * @param message diagnostic identifying the invalid declaration
-     * @since 1.0.0
-     */
-    public ItemParseException(String message) {
-        super(message);
-    }
-
+public final class UnsupportedItemFeatureException extends ItemParseException {
     /**
      * Retains the failure at its declaration or render boundary.
      *
@@ -29,7 +21,7 @@ public class ItemParseException extends IllegalArgumentException {
      * @param cause   underlying failure, if available
      * @since 1.0.0
      */
-    public ItemParseException(String message, @org.jetbrains.annotations.Nullable Throwable cause) {
+    public UnsupportedItemFeatureException(String message, @Nullable Throwable cause) {
         super(message, cause);
     }
 }

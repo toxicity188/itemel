@@ -53,6 +53,7 @@ public final class Rewards {
 
 ## Guides
 
+- [API migration](docs/api.md#package-migration) lists the import changes required when recompiling plugins.
 - [Java API](docs/api.md) covers template compilation, registry lookup, callbacks and snapshots.
 - [YAML schema and binding](docs/schema.md) lists fields, component shapes and serialization rules.
 - [Runtime verification](docs/verification.md) lists tested server versions and local build instructions.

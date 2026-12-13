@@ -12,11 +12,16 @@ import io.github.toxicity188.gaml.tree.YamlElement;
 import io.github.toxicity188.gaml.tree.YamlMapping;
 import io.github.toxicity188.gaml.tree.YamlScalar;
 import io.github.toxicity188.gaml.tree.YamlSequence;
+import io.github.toxicity188.itemel.definition.ItemComponent;
+import io.github.toxicity188.itemel.definition.ItemDefinition;
+import io.github.toxicity188.itemel.exception.ItemParseException;
 import io.github.toxicity188.lexel.config.ComponentDefinition;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+
+import static io.github.toxicity188.itemel.definition.ItemDefinition.*;
 
 /**
  * Mutable declaration builder. Each definition owns its YAML tree.
@@ -42,7 +47,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> source(String type, String id) {
-        return field("source", YamlMapping.of(Map.of("type", new YamlScalar(type), "id", new YamlScalar(id))));
+        return source(type, YamlMapping.of(Map.of(ID, new YamlScalar(id))));
     }
 
     /**
@@ -55,11 +60,41 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> source(String type, YamlMapping payload) {
-        if (payload.contains("type")) throw new ItemParseException("Duplicate source.type");
+        if (payload.contains(TYPE)) throw new ItemParseException("Duplicate source.type");
         var source = payload.deepCopy();
-        source.put("type", new YamlScalar(type));
-        fields.put("source", source);
+        source.put(TYPE, new YamlScalar(type));
+        fields.put(SOURCE, source);
         return this;
+    }
+
+    /**
+     * Encodes a provider mapping with the host serializer.
+     *
+     * @param type registered provider
+     * @param payload source configuration without the dispatch key
+     * @param payloadType payload class
+     * @param <T> configuration type
+     * @return this builder
+     * @throws ItemParseException if the mapping includes the dispatch key
+     * @since 1.1.0
+     */
+    public <T> ItemBuilder<P, I> source(String type, T payload, Class<T> payloadType) {
+        return source(type, payload, TypeToken.get(payloadType));
+    }
+
+    /**
+     * Encodes a provider mapping with the host serializer, retaining generic arguments.
+     *
+     * @param type registered provider
+     * @param payload source configuration without the dispatch key
+     * @param payloadType exact payload type
+     * @param <T> configuration type
+     * @return this builder
+     * @throws ItemParseException if the mapping includes the dispatch key
+     * @since 1.1.0
+     */
+    public <T> ItemBuilder<P, I> source(String type, T payload, TypeToken<T> payloadType) {
+        return source(type, engine.gaml().toYamlTree(payload, payloadType).asMapping());
     }
 
     /**
@@ -68,11 +103,12 @@ public final class ItemBuilder<P, I> {
      * @param key   component identifier
      * @param value component configuration
      * @return this builder
+     * @throws ItemParseException if the same key was already supplied
      * @since 1.0.0
      */
     public ItemBuilder<P, I> component(String key, YamlElement value) {
-        if (!fields.contains("components")) fields.put("components", new YamlMapping());
-        var components = Objects.requireNonNull(fields.get("components")).asMapping();
+        if (!fields.contains(COMPONENTS)) fields.put(COMPONENTS, new YamlMapping());
+        var components = Objects.requireNonNull(fields.get(COMPONENTS)).asMapping();
         if (components.contains(key)) throw new ItemParseException("Duplicate component " + key);
         components.put(key, value.deepCopy());
         return this;
@@ -114,7 +150,77 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> amountFromContext(String key) {
-        return field("amount", YamlMapping.of(Map.of("context", new YamlScalar(key))));
+        return field(AMOUNT, reference(key));
+    }
+
+    private static YamlMapping reference(String key) {
+        return YamlMapping.of(Map.of(CONTEXT, new YamlScalar(key)));
+    }
+
+    /**
+     * Resolves durability damage from the render context.
+     *
+     * @param key context key holding an integral number
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> damageFromContext(String key) {
+        return field(ItemComponent.DAMAGE, reference(key));
+    }
+
+    /**
+     * Sets the {@code damage} field.
+     *
+     * @param value nonnegative durability damage
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> damage(int value) {
+        return field(ItemComponent.DAMAGE, new YamlScalar(value));
+    }
+
+    /**
+     * Sets the {@code max-damage} field.
+     *
+     * @param value positive maximum durability
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> maxDamage(int value) {
+        return field(ItemComponent.MAX_DAMAGE, new YamlScalar(value));
+    }
+
+    /**
+     * Sets the {@code max-stack-size} field.
+     *
+     * @param value maximum stack size from 1 to 99
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> maxStackSize(int value) {
+        return field(ItemComponent.MAX_STACK_SIZE, new YamlScalar(value));
+    }
+
+    /**
+     * Sets the {@code item-model} field.
+     *
+     * @param value namespaced model ID
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> itemModel(String value) {
+        return field(ItemComponent.ITEM_MODEL, new YamlScalar(value));
+    }
+
+    /**
+     * Sets the {@code hide-tooltip} field.
+     *
+     * @param value whether to hide the whole tooltip
+     * @return this builder
+     * @since 1.1.0
+     */
+    public ItemBuilder<P, I> hideTooltip(boolean value) {
+        return field(ItemComponent.TOOLTIP_DISPLAY, new YamlScalar(value));
     }
 
     /**
@@ -138,7 +244,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> material(String value) {
-        return field("material", new YamlScalar(value));
+        return field(MATERIAL, new YamlScalar(value));
     }
 
     /**
@@ -149,7 +255,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> amount(int value) {
-        return field("amount", new YamlScalar(value));
+        return field(AMOUNT, new YamlScalar(value));
     }
 
     /**
@@ -160,7 +266,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> name(String value) {
-        return field("name", new YamlScalar(value));
+        return field(ItemComponent.CUSTOM_NAME, new YamlScalar(value));
     }
 
     /**
@@ -171,7 +277,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> name(ComponentDefinition value) {
-        return field("name", engine.gaml().toYamlTree(value, ComponentDefinition.class));
+        return field(ItemComponent.CUSTOM_NAME, engine.gaml().toYamlTree(value, ComponentDefinition.class));
     }
 
     /**
@@ -182,7 +288,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> itemName(String value) {
-        return field("item-name", new YamlScalar(value));
+        return field(ItemComponent.ITEM_NAME, new YamlScalar(value));
     }
 
     /**
@@ -193,7 +299,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> itemName(ComponentDefinition value) {
-        return field("item-name", engine.gaml().toYamlTree(value, ComponentDefinition.class));
+        return field(ItemComponent.ITEM_NAME, engine.gaml().toYamlTree(value, ComponentDefinition.class));
     }
 
     /**
@@ -204,7 +310,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> componentsSnbt(String value) {
-        return field("components-snbt", new YamlScalar(value));
+        return field(COMPONENTS_SNBT, new YamlScalar(value));
     }
 
     /**
@@ -215,7 +321,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.1.0
      */
     public ItemBuilder<P, I> customDataSnbt(String value) {
-        return field("custom-data-snbt", new YamlScalar(value));
+        return field(CUSTOM_DATA_SNBT, new YamlScalar(value));
     }
 
     /**
@@ -226,7 +332,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> glint(boolean value) {
-        return field("glint", new YamlScalar(value));
+        return field(ItemComponent.ENCHANTMENT_GLINT_OVERRIDE, new YamlScalar(value));
     }
 
     /**
@@ -237,7 +343,7 @@ public final class ItemBuilder<P, I> {
      * @since 1.0.0
      */
     public ItemBuilder<P, I> unbreakable(boolean value) {
-        return field("unbreakable", new YamlScalar(value));
+        return field(ItemComponent.UNBREAKABLE, new YamlScalar(value));
     }
 
     /**
@@ -250,7 +356,7 @@ public final class ItemBuilder<P, I> {
     public ItemBuilder<P, I> lore(String... lines) {
         var lore = new YamlSequence();
         for (String line : lines) lore.add(new YamlScalar(line));
-        return field("lore", lore);
+        return field(ItemComponent.LORE, lore);
     }
 
     /**
@@ -263,13 +369,18 @@ public final class ItemBuilder<P, I> {
     public ItemBuilder<P, I> lore(List<ComponentDefinition> lines) {
         var lore = new YamlSequence();
         for (var line : lines) lore.add(engine.gaml().toYamlTree(line, ComponentDefinition.class));
-        return field("lore", lore);
+        return field(ItemComponent.LORE, lore);
+    }
+
+    private ItemBuilder<P, I> field(ItemComponent component, YamlElement value) {
+        return field(Objects.requireNonNull(component.alias()), value);
     }
 
     /**
      * Takes a detached snapshot of the declaration.
      *
      * @return serializable definition
+     * @throws ItemParseException if the declaration has invalid fields or no unique base
      * @since 1.0.0
      */
     public ItemDefinition definition() {
