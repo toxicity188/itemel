@@ -2,13 +2,15 @@
 
 | Paper server | JVM | Host Adventure | Verification |
 | --- | --- | --- | --- |
-| 26.4 build 58 | Temurin 25.0.4 | 5.2.0 | Native item fixture |
-| 26.3 build 273 | Temurin 25.0.4 | 5.2.0 | Native item fixture |
+| 26.4 build 58 | Temurin 25.0.4.1 | 5.2.0 | Native item fixture |
+| 26.3 build 273 | Temurin 25.0.4.1 | 5.2.0 | Native item fixture |
 | 1.21.4 build 232 | Temurin 21.0.8 | 4.20.0 | Native item fixture |
 
-The compiler uses Paper API 26.4.build.52-alpha. Runtime tests use native Paper item stacks and registries with a synthetic Player recipient. The matrix covers only the executed fixture. In particular Adventure 4.20.0 predates Lexel's declared MiniMessage 5.2.0 dependency. The results do not establish general binary compatibility across those Adventure versions. Advanced raw component schemas are version-specific.
+For Itemel 1.1.0 the library build resolved Paper API 26.4.build.65-alpha. The standalone consumer compiles against 26.4.build.52-alpha. Runtime tests use native Paper item stacks and registries with a synthetic Player recipient. The matrix covers only the executed fixture. In particular Adventure 4.20.0 predates Lexel's declared MiniMessage 5.2.0 dependency. The results do not establish general binary compatibility across those Adventure versions. Advanced raw component schemas are version-specific.
 
 JUnit exercises declaration ownership, malformed bases and gaml bindings. The standalone consumer compiles against the local Maven coordinates. Its server fixture checks ownership, locales, numeric contexts, registry rebuilding, custom codecs, raw patches, removal/reset, model data, generic template binding and same-version snapshot restoration. See `verification/consumer/src/main/java/verification/Probe.java` for the assertions.
+
+`HostBindings.java` runs inside the same consumer. It verifies Gaml and Lexel identity after rebuilding, host serializers and deserializers, class and generic provider payloads, compile and render counts, localized builders and atomic registration. It also decodes a scalar through a host `ItemDefinition` adapter inside a record containing a map of template lists.
 
 From the checkout root, use JDK 25 to build and verify the local artifacts.
 
@@ -30,4 +32,4 @@ The published Paper JAR relocates only standalone Item-NBT-API 2.16.2 under Item
 
 The native fixture compares a profile with a texture property by its full serialized compound after restoration. On 26.4 the compound round-tripped identically even when the native stack equality comparison differed. Snapshot fidelity here means preservation of serialized native data. The fixture also restores a bundle containing a nested stack.
 
-To verify Maven POM consumption independently of Gradle Module Metadata, run `./gradlew -p verification/consumer -PpomOnly clean fixtureFiles`. The Paper dependency is provided in the POM and absent from the Gradle runtime variant.
+To verify Maven POM consumption independently of Gradle Module Metadata, run `./gradlew -p verification/consumer -PpomOnly clean fixtureFiles`. The consumer declares Paper as a compile-only dependency. The published Paper POM and Gradle runtime variant omit the server API.

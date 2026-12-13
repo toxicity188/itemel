@@ -29,4 +29,24 @@ public interface ItemComponentCodec<P, I> {
      * @since 1.0.0
      */
     ItemModifier<P, I> compile(YamlElement value, Lexel<P> lexel, String path);
+
+    /**
+     * Compiles a detached payload with access to both host engines.
+     *
+     * @param <P> recipient type
+     * @param <I> platform item type
+     * @since 1.1.0
+     */
+    @FunctionalInterface
+    interface Contextual<P, I> {
+        /**
+         * Prepares a modifier once per declaration.
+         *
+         * @param value detached component configuration
+         * @param context host services and diagnostic path
+         * @return a reusable modifier applied to the owned item at render time
+         * @since 1.1.0
+         */
+        ItemModifier<P, I> compile(YamlElement value, ItemCompileContext<P, I> context);
+    }
 }

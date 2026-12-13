@@ -14,16 +14,16 @@ repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 dependencies {
-    implementation("io.github.toxicity188.itemel:itemel-paper:1.0.0")
+    implementation("io.github.toxicity188.itemel:itemel-paper:1.1.0")
     compileOnly("io.papermc.paper:paper-api:26.4.build.52-alpha")
 }
 ```
 
-The generic artifact is `io.github.toxicity188.itemel:itemel-api:1.0.0`. Itemel Paper includes it transitively. Make the Itemel, Lexel and gaml runtime dependencies available to your plugin class loader. Share the host Adventure API. The Paper JAR embeds and relocates the standalone Item-NBT-API library.
+The generic artifact is `io.github.toxicity188.itemel:itemel-api:1.1.0`. Itemel Paper includes it transitively. Make the Itemel, Lexel and gaml runtime dependencies available to your plugin class loader. Share the host Adventure API. The Paper JAR embeds and relocates the standalone Item-NBT-API library.
 
 ## Use from a plugin
 
-Call these methods on the Paper server thread. Pass the Lexel instance already configured by your plugin.
+Call these methods on the Paper server thread. Pass the Lexel instance already configured by your plugin. To share your plugin's Gaml, use `PaperItemel.builder(gaml, lexel)`. Start with `ItemelGaml.builder()` to include the standard text, declaration and snapshot adapters before registering your own.
 
 ```java
 import io.github.toxicity188.itemel.ItemTemplate;

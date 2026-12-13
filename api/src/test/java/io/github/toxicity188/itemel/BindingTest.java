@@ -8,14 +8,39 @@
 package io.github.toxicity188.itemel;
 
 import io.github.toxicity188.gaml.GamlBuilder;
+import io.github.toxicity188.gaml.reflect.TypeToken;
 import io.github.toxicity188.gaml.tree.YamlMapping;
 import io.github.toxicity188.gaml.tree.YamlScalar;
+import io.github.toxicity188.lexel.Lexel;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BindingTest {
+    @Test
+    void compileContextBindsGenericPayloadsAndReportsNullAdapterResults() {
+        record Payload(String name) {}
+
+        var gaml = ItemelGaml.builder()
+            .registerDeserializer(Payload.class, (node, type, context) ->
+                node.isScalar() ? new Payload(node.asScalar().asString()) : null)
+            .create();
+        var context = new ItemCompileContext<String, String>(
+            gaml,
+            Lexel.<String>builder().create(),
+            "example:custom",
+            "components.example:custom"
+        );
+        var values = context.bind(gaml.parse("[first, second]").root(), new TypeToken<List<Payload>>() {});
+        assertEquals(List.of(new Payload("first"), new Payload("second")), values);
+        var error = assertThrows(ItemParseException.class, () -> context.bind(new YamlMapping(), Payload.class));
+        assertTrue(error.getMessage().contains(context.path()));
+        assertNotNull(error.getCause());
+    }
+
     @Test
     void serializesAbsentDeclarationsAndSnapshotsAsYamlNull() {
         var builder = ItemelGaml.registerDefinitions(new GamlBuilder());

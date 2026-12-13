@@ -16,7 +16,9 @@ components:
 custom-data-snbt: '{example:{levels:[I;1,2]}}'
 ```
 
-Use exactly one base: `material` or `source: {type: namespace, id: identifier}`. Material names default to the minecraft namespace. AIR and non-items fail. The built-in source type is `minecraft`. Register other types using `builder.source(type, (id, player, context) -> stack)`. A supplier resolves its own IDs at render and returns a borrowed nonempty item. Itemel clones the result.
+Choose either `material` or `source`. Material names default to the minecraft namespace. AIR and non-items fail. The built-in `minecraft` source and resolvers registered with `builder.source(type, (id, player, context) -> stack)` require exactly `{type: namespace, id: identifier}` with a nonblank string ID. The resolver returns a borrowed nonempty item at render time. Itemel clones the result.
+
+For `sourceProvider`, only `type` is reserved. The provider owns the remaining mapping. For example, `source: {type: catalog, id: reward}` binds to `Base(String id)` in the [provider example](api.md#bind-provider-payloads-once). To supply arbitrary fields from Java, call `source(type, yamlMapping)` without including `type` in the mapping. The declaration retains all provider fields and component payloads as detached YAML trees. Fixed native component records bind during compilation.
 
 | Field | Component | Value |
 | --- | --- | --- |
@@ -75,6 +77,14 @@ var template = engine.parse(declaration);
 String encoded = gaml.toYaml(declaration);
 ```
 
-Definitions defensively copy their gaml tree at construction and on access. Executable callbacks have no serialization contract. Register the exact template type with `ItemelGaml.registerTemplates(builder, engine, new TypeToken<ItemTemplate<Player, ItemStack>>() {})`. This also binds nested records, lists and maps. Names and lore use LexelGaml's definition adapter.
+Definitions defensively copy their gaml tree at construction and on access. Executable callbacks have no serialization contract. Bind the exact template type on a copy of the configured host binder so nested records, lists and maps use its adapters.
+
+```java
+var type = new TypeToken<ItemTemplate<Player, ItemStack>>() {};
+var binding = ItemelGaml.registerTemplates(engine.gaml().newBuilder(), engine, type).create();
+var template = binding.fromYaml(yaml, type);
+```
+
+Template decoding delegates to the active `ItemDefinition` adapter at the current YAML path. An exact host registration takes precedence over the default mapping decoder regardless of registration order. Compiling the resulting declaration uses the engine's original Gaml for text and payloads. A fresh `GamlBuilder` passed to `registerTemplates` still accepts standard declaration mappings.
 
 Use `ItemelGaml.registerSnapshots(builder)` for ItemSnapshot, or `PaperItemelGaml.registerItems(builder, engine)` for concrete ItemStack fields. A snapshot has `format: snbt`, `minecraft-version`, and `data`. Restore requires the same Minecraft version and a lossless native decode/encode round trip. Embedded native fields are retained. Snapshots carry no synthetic DataVersion or migration guarantee.

@@ -15,7 +15,6 @@ dependencies {
         compileOnly(libs.commons.lang3)
     }
     api(project(":api"))
-    implementation(libs.lexel.gaml.adapter)
     compileOnly(libs.paper)
     compileOnly(libs.nbt)
     embedded(libs.nbt) { isTransitive = false }

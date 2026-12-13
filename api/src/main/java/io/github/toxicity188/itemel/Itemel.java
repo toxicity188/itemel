@@ -7,6 +7,7 @@
 
 package io.github.toxicity188.itemel;
 
+import io.github.toxicity188.gaml.Gaml;
 import io.github.toxicity188.lexel.Lexel;
 
 /**
@@ -34,6 +35,14 @@ public interface Itemel<P, I> {
      * @since 1.0.0
      */
     Lexel<P> lexel();
+
+    /**
+     * Returns the binder used to compile text and extension payloads.
+     *
+     * @return the same instance retained by {@link #newBuilder()}
+     * @since 1.1.0
+     */
+    Gaml gaml();
 
     /**
      * Returns this engine's compiled names.

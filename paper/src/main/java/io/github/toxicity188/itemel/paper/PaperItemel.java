@@ -8,6 +8,8 @@
 package io.github.toxicity188.itemel.paper;
 
 import de.tr7zw.changeme.nbtapi.NBT;
+import io.github.toxicity188.gaml.Gaml;
+import io.github.toxicity188.gaml.annotation.SerializedName;
 import io.github.toxicity188.gaml.tree.YamlMapping;
 import io.github.toxicity188.itemel.*;
 import io.github.toxicity188.lexel.Lexel;
@@ -17,6 +19,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Paper engine. Compile and render on the owning server thread.
@@ -39,7 +42,28 @@ public final class PaperItemel implements Itemel<Player, ItemStack> {
      * @since 1.0.0
      */
     public static ItemelBuilder<Player, ItemStack> builder(Lexel<Player> lexel) {
-        return new Builder(Objects.requireNonNull(lexel));
+        return builder(ItemelGaml.builder().create(), lexel);
+    }
+
+    /**
+     * Retains both host engines. Use {@link ItemelGaml#builder()} for the standard text bindings.
+     *
+     * @param gaml binder configured for Lexel definitions and extension payloads
+     * @param lexel configured text engine
+     * @return a fresh mutable builder
+     * @since 1.1.0
+     */
+    public static ItemelBuilder<Player, ItemStack> builder(Gaml gaml, Lexel<Player> lexel) {
+        return new Builder(gaml, lexel);
+    }
+
+    /**
+     * {@inheritDoc}
+     * @since 1.1.0
+     */
+    @Override
+    public Gaml gaml() {
+        return settings.gaml;
     }
 
     /**
@@ -78,7 +102,7 @@ public final class PaperItemel implements Itemel<Player, ItemStack> {
         try {
             var fields = definition.fields();
             var base = base(fields);
-            return PaperPlan.compile(base, fields, settings.codecs, lexel());
+            return PaperPlan.compile(base, fields, settings.codecs, this);
         } catch (ItemParseException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -86,24 +110,42 @@ public final class PaperItemel implements Itemel<Player, ItemStack> {
         }
     }
 
+    private record SourceId(@SerializedName("id") String id) {
+        static String read(YamlMapping payload, Gaml gaml) {
+            if (payload.size() != 1) throw new IllegalArgumentException("Expected only source.id");
+            PaperPlan.string(PaperPlan.required(payload, "id"));
+            var id = Objects.requireNonNull(gaml.fromYamlTree(payload, SourceId.class)).id();
+            if (id.isBlank()) throw new IllegalArgumentException("source.id is empty");
+            return id;
+        }
+    }
+
     private PaperPlan.Base base(YamlMapping fields) {
         String id;
         if (fields.contains("source")) {
-            var source = Objects.requireNonNull(fields.remove("source"), "source").asMapping();
-            if (!source.entries().keySet().equals(Set.of("type", "id"))) throw new IllegalArgumentException("source");
-            var type = PaperPlan.string(PaperPlan.required(source, "type"));
-            id = PaperPlan.string(PaperPlan.required(source, "id"));
-            if (id.isBlank()) throw new IllegalArgumentException("source.id is empty");
+            var source = Objects.requireNonNull(fields.remove("source")).asMapping();
+            var type = PaperPlan.string(Objects.requireNonNull(source.remove("type"), "source.type"));
             if (!type.equals("minecraft")) {
-                var supplier = Objects.requireNonNull(settings.sources.get(type), "Unknown source: " + type);
-                return new PaperPlan.Base(null, (player, context) -> {
+                var provider = Objects.requireNonNull(settings.sources.get(type), "Unknown source: " + type);
+                var path = "source." + type;
+                var context = new ItemCompileContext<Player, ItemStack>(gaml(), lexel(), type, path);
+                ItemTemplate<Player, ItemStack> template;
+                try {
+                    template = Objects.requireNonNull(provider.compile(source, context), "Null source template");
+                } catch (UnsupportedItemFeatureException unsupported) {
+                    throw unsupported;
+                } catch (RuntimeException failure) {
+                    throw new ItemParseException(path + ": " + failure.getMessage(), failure);
+                }
+                return new PaperPlan.Base(null, (player, values) -> {
                     try {
-                        return valid(supplier.resolve(id, player, context)).clone();
+                        return valid(template.build(player, values)).clone();
                     } catch (RuntimeException failure) {
-                        throw new ItemRenderException("source." + type + ": " + id, failure);
+                        throw new ItemRenderException(path + ": " + failure.getMessage(), failure);
                     }
                 });
             }
+            id = SourceId.read(source, gaml());
         } else {
             id = PaperPlan.string(Objects.requireNonNull(fields.remove("material"), "material"));
         }
@@ -140,49 +182,70 @@ public final class PaperItemel implements Itemel<Player, ItemStack> {
     }
 
     private static final class Builder implements ItemelBuilder<Player, ItemStack> {
+        final Gaml gaml;
         final Lexel<Player> lexel;
         final Map<String, ItemDefinition> items = new LinkedHashMap<>();
         final Map<String, ItemTemplate<Player, ItemStack>> callbacks = new HashMap<>();
-        final Map<String, ItemSource<Player, ItemStack>> sources = new HashMap<>();
-        final Map<String, ItemComponentCodec<Player, ItemStack>> codecs = new HashMap<>();
+        final Map<String, ItemSourceProvider<Player, ItemStack>> sources = new HashMap<>();
+        final Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs = new HashMap<>();
 
-        Builder(Lexel<Player> lexel) {
-            this.lexel = lexel;
+        Builder(Gaml gaml, Lexel<Player> lexel) {
+            this.gaml = Objects.requireNonNull(gaml);
+            this.lexel = Objects.requireNonNull(lexel);
         }
 
         Builder(Builder original) {
-            this(original.lexel);
+            this(original.gaml, original.lexel);
             items.putAll(original.items);
             callbacks.putAll(original.callbacks);
             sources.putAll(original.sources);
             codecs.putAll(original.codecs);
         }
 
-        private <T> Builder add(Map<String, T> map, String key, T value) {
-            if (key.isBlank()) throw new IllegalArgumentException("Empty registration key");
-            if (map.putIfAbsent(Objects.requireNonNull(key), Objects.requireNonNull(value)) != null)
-                throw new IllegalArgumentException("Duplicate registration: " + key);
+        public Gaml gaml() {
+            return gaml;
+        }
+
+        private <T, U> Builder register(
+            Map<String, T> target,
+            Map<String, ? extends U> entries,
+            Function<String, String> normalize,
+            Function<U, T> adapt
+        ) {
+            var pending = new LinkedHashMap<String, T>();
+            entries.forEach((key, value) -> {
+                if (key.isBlank()) throw new IllegalArgumentException("Empty registration key");
+                var id = normalize.apply(key);
+                if (target.containsKey(id) || pending.containsKey(id)) throw duplicate(id);
+                pending.put(id, adapt.apply(Objects.requireNonNull(value)));
+            });
+            target.putAll(pending);
             return this;
+        }
+
+        private static IllegalArgumentException duplicate(String key) {
+            return new IllegalArgumentException("Duplicate registration: " + key);
+        }
+
+        private String itemKey(String key) {
+            if (items.containsKey(key) || callbacks.containsKey(key)) throw duplicate(key);
+            return key;
         }
 
         public Builder put(String key, ItemDefinition value) {
-            if (callbacks.containsKey(key)) throw new IllegalArgumentException("Duplicate item: " + key);
-            return add(items, key, value);
+            return putAll(Map.of(key, value));
         }
 
         public Builder put(String key, ItemTemplate<Player, ItemStack> value) {
-            if (items.containsKey(key)) throw new IllegalArgumentException("Duplicate item: " + key);
-            return add(callbacks, key, value);
+            return templates(Map.of(key, value));
         }
 
         public Builder putAll(Map<String, ItemDefinition> definitions) {
-            var copy = Map.copyOf(definitions);
-            for (var key : copy.keySet()) {
-                if (key.isBlank()) throw new IllegalArgumentException("Empty registration key");
-                if (callbacks.containsKey(key) || items.containsKey(key)) throw new IllegalArgumentException("Duplicate item: " + key);
-            }
-            items.putAll(copy);
-            return this;
+            return register(items, definitions, this::itemKey, Function.identity());
+        }
+
+        public Builder templates(Map<String, ? extends ItemTemplate<Player, ItemStack>> entries) {
+            return register(callbacks, entries, this::itemKey, Function.identity());
         }
 
         public Builder remove(String key) {
@@ -191,15 +254,51 @@ public final class PaperItemel implements Itemel<Player, ItemStack> {
             return this;
         }
 
+        private static String sourceKey(String key) {
+            if (key.equals("minecraft")) throw duplicate(key);
+            return key;
+        }
+
         public Builder source(String key, ItemSource<Player, ItemStack> value) {
-            if (key.equals("minecraft")) throw new IllegalArgumentException(key);
-            return add(sources, key, value);
+            return sources(Map.of(key, value));
+        }
+
+        public Builder sources(Map<String, ? extends ItemSource<Player, ItemStack>> entries) {
+            return register(sources, entries, Builder::sourceKey, resolver -> (payload, context) -> {
+                var id = SourceId.read(payload.asMapping(), context.gaml());
+                return (player, values) -> resolver.resolve(id, player, values);
+            });
+        }
+
+        public Builder sourceProvider(String key, ItemSourceProvider<Player, ItemStack> provider) {
+            return sourceProviders(Map.of(key, provider));
+        }
+
+        public Builder sourceProviders(Map<String, ? extends ItemSourceProvider<Player, ItemStack>> entries) {
+            return register(sources, entries, Builder::sourceKey, Function.identity());
+        }
+
+        private static String componentKey(String key) {
+            var id = PaperPlan.key(key).toString();
+            if (PaperPlan.BUILTINS.containsValue(id) || PaperComponents.KEYS.contains(id)) throw duplicate(id);
+            return id;
         }
 
         public Builder component(String key, ItemComponentCodec<Player, ItemStack> value) {
-            var id = PaperPlan.key(key).toString();
-            if (PaperPlan.BUILTINS.containsValue(id) || PaperComponents.KEYS.contains(id)) throw new IllegalArgumentException(id);
-            return add(codecs, id, value);
+            return components(Map.of(key, value));
+        }
+
+        public Builder components(Map<String, ? extends ItemComponentCodec<Player, ItemStack>> entries) {
+            return register(codecs, entries, Builder::componentKey, codec ->
+                (value, context) -> codec.compile(value, context.lexel(), context.path()));
+        }
+
+        public Builder component(String key, ItemComponentCodec.Contextual<Player, ItemStack> codec) {
+            return componentCodecs(Map.of(key, codec));
+        }
+
+        public Builder componentCodecs(Map<String, ? extends ItemComponentCodec.Contextual<Player, ItemStack>> entries) {
+            return register(codecs, entries, Builder::componentKey, Function.identity());
         }
 
         public PaperItemel create() {

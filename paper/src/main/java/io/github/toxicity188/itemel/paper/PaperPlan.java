@@ -8,15 +8,11 @@
 package io.github.toxicity188.itemel.paper;
 
 import de.tr7zw.changeme.nbtapi.NBT;
-import io.github.toxicity188.gaml.Gaml;
-import io.github.toxicity188.gaml.GamlBuilder;
 import io.github.toxicity188.gaml.tree.YamlElement;
 import io.github.toxicity188.gaml.tree.YamlMapping;
 import io.github.toxicity188.itemel.*;
 import io.github.toxicity188.lexel.ComponentTemplate;
-import io.github.toxicity188.lexel.Lexel;
 import io.github.toxicity188.lexel.config.ComponentDefinition;
-import io.github.toxicity188.lexel.gaml.LexelGaml;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.entity.Player;
@@ -27,7 +23,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.ObjIntConsumer;
 import java.util.function.UnaryOperator;
 
@@ -46,7 +41,6 @@ final class PaperPlan {
         }
     }
 
-    private static final Gaml TEXT = LexelGaml.registerDefinitions(new GamlBuilder()).create();
     static final Map<String, String> BUILTINS = Map.ofEntries(
         Map.entry("name", "minecraft:custom_name"),
         Map.entry("item-name", "minecraft:item_name"),
@@ -78,8 +72,12 @@ final class PaperPlan {
         throw new IllegalArgumentException("Expected string");
     }
 
-    static ItemTemplate<Player, ItemStack> compile(Base base, YamlMapping fields,
-                                                   Map<String, ItemComponentCodec<Player, ItemStack>> codecs, Lexel<Player> lexel) {
+    static ItemTemplate<Player, ItemStack> compile(
+        Base base,
+        YamlMapping fields,
+        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
+        PaperItemel engine
+    ) {
         var steps = new ArrayList<Step>();
         var used = new HashSet<String>();
         var typed = new TreeMap<String, YamlElement>();
@@ -135,11 +133,11 @@ final class PaperPlan {
             }
         }
         var maximum = typed.remove("minecraft:max_damage");
-        if (maximum != null) steps.add(component("minecraft:max_damage", maximum, codecs, lexel));
+        if (maximum != null) steps.add(component("minecraft:max_damage", maximum, codecs, engine));
         var textSteps = new ArrayList<Step>();
         var callbacks = new ArrayList<Step>();
         typed.forEach((id, value) -> {
-            var step = component(id, value, codecs, lexel);
+            var step = component(id, value, codecs, engine);
             if (codecs.containsKey(id)) callbacks.add(step);
             else if (Set.of("minecraft:custom_name", "minecraft:item_name", "minecraft:lore").contains(id)) textSteps.add(step);
             else steps.add(step);
@@ -240,14 +238,18 @@ final class PaperPlan {
         return fixed(item -> setter.accept(item, value));
     }
 
-    private static ComponentTemplate<Player> text(Lexel<Player> lexel, YamlElement value) {
-        return lexel.parse(Objects.requireNonNull(TEXT.fromYamlTree(value, ComponentDefinition.class)));
+    private static ComponentTemplate<Player> text(ItemCompileContext<Player, ItemStack> context, YamlElement value) {
+        return context.lexel().parse(context.bind(value, ComponentDefinition.class));
     }
 
-    private static Step component(String id, YamlElement node,
-                                  Map<String, ItemComponentCodec<Player, ItemStack>> codecs, Lexel<Player> lexel) {
+    private static Step component(
+        String id,
+        YamlElement node,
+        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
+        PaperItemel engine
+    ) {
         try {
-            var step = compileComponent(id, node, codecs, lexel);
+            var step = compileComponent(id, node, codecs, engine);
             if (step instanceof Fixed fixed) return fixed(item -> {
                 try {
                     fixed.action().accept(item);
@@ -269,15 +271,24 @@ final class PaperPlan {
         }
     }
 
-    private static Step compileComponent(String id, YamlElement node,
-                                         Map<String, ItemComponentCodec<Player, ItemStack>> codecs, Lexel<Player> lexel) {
-        if (codecs.containsKey(id)) return Objects.requireNonNull(
-            codecs.get(id).compile(node, lexel, "components." + id), "Codec returned null: " + id)::apply;
-        if (PaperComponents.KEYS.contains(id)) return fixed(PaperComponents.compile(id, node));
-        if (id.equals("minecraft:tooltip_display") && node.isMapping()) return fixed(PaperComponents.tooltip(node));
+    private static Step compileComponent(
+        String id,
+        YamlElement node,
+        Map<String, ItemComponentCodec.Contextual<Player, ItemStack>> codecs,
+        PaperItemel engine
+    ) {
+        var context = new ItemCompileContext<Player, ItemStack>(engine.gaml(), engine.lexel(), id, "components." + id);
+        var codec = codecs.get(id);
+        if (codec != null) {
+            return Objects.requireNonNull(codec.compile(node, context), "Codec returned null: " + id)::apply;
+        }
+        if (PaperComponents.KEYS.contains(id)) return fixed(PaperComponents.compile(node, context));
+        if (id.equals("minecraft:tooltip_display") && node.isMapping()) {
+            return fixed(PaperComponents.tooltip(node, context));
+        }
         return switch (id) {
             case "minecraft:custom_name", "minecraft:item_name" -> {
-                var text = text(lexel, node);
+                var text = text(context, node);
                 yield (p, c, i) -> i.editMeta(meta -> {
                     var rendered = text.build(p, c);
                     if (id.equals("minecraft:item_name")) meta.itemName(rendered);
@@ -285,7 +296,7 @@ final class PaperPlan {
                 });
             }
             case "minecraft:lore" -> {
-                var lines = node.asSequence().elements().stream().map(line -> text(lexel, line)).toList();
+                var lines = node.asSequence().elements().stream().map(line -> text(context, line)).toList();
                 yield (p, c, i) -> i.lore(lines.stream().map(line -> line.build(p, c)).toList());
             }
             case "minecraft:max_stack_size" -> number(node, (i, n) -> i.editMeta(m -> m.setMaxStackSize(n)), 1, 99);
@@ -327,34 +338,9 @@ final class PaperPlan {
                 } catch (NoSuchMethodException absent) {
                     throw new UnsupportedItemFeatureException(id, absent);
                 }
-                yield modelData(node.asMapping());
+                yield fixed(PaperComponents.modelData(node, context));
             }
             default -> throw new IllegalArgumentException("Unknown component: " + id);
         };
-    }
-
-    private static Step modelData(YamlMapping map) {
-        if (!Set.of("floats", "strings", "flags", "colors").containsAll(map.entries().keySet()))
-            throw new IllegalArgumentException("custom-model-data");
-        var floats = list(map, "floats", e -> {
-            if (!(e.asScalar().value() instanceof Number n) || !Float.isFinite(n.floatValue()))
-                throw new IllegalArgumentException("custom-model-data.floats");
-            return n.floatValue();
-        });
-        var strings = list(map, "strings", PaperPlan::string);
-        var flags = list(map, "flags", PaperComponents::bool);
-        var colors = list(map, "colors", PaperComponents::color);
-        return fixed(i -> i.editMeta(m -> {
-            var data = m.getCustomModelDataComponent();
-            data.setFloats(floats);
-            data.setStrings(strings);
-            data.setFlags(flags);
-            data.setColors(colors);
-            m.setCustomModelDataComponent(data);
-        }));
-    }
-
-    private static <T> List<T> list(YamlMapping map, String key, Function<YamlElement, T> convert) {
-        return map.contains(key) ? required(map, key).asSequence().elements().stream().map(convert).toList() : List.of();
     }
 }

@@ -78,7 +78,7 @@ public final class Probe {
         if (staticTemplate.build(english).getAmount() != 2) throw new AssertionError("static prototype shared");
         var equivalent = engine.itemBuilder().material("minecraft:stone").amountFromContext("count")
             .name("<gold>Stone").lore().glint(false)
-            .field("custom-data-snbt", new io.github.toxicity188.gaml.tree.YamlScalar("{nested:{values:[I;1,2]}}"))
+            .customDataSnbt("{nested:{values:[I;1,2]}}")
             .build().build(player, context);
         if (!next.equals(equivalent)) throw new AssertionError("builder and YAML differ");
 
@@ -90,6 +90,8 @@ public final class Probe {
             """, ItemDefinition.class));
         var expected = lexel.parse("<italic>Local").build(player);
         var korean = localized.build(player);
+        HostBindings.localized(engine, player, korean);
+        HostBindings.verify(lexel, player, next);
         var fallback = localized.build(english);
         if (!expected.equals(korean.getItemMeta().customName()) || !expected.equals(korean.getItemMeta().itemName())
             || !java.util.List.of(expected).equals(korean.lore())
@@ -137,6 +139,12 @@ public final class Probe {
             name: Pick
             """, ItemDefinition.class)).build(player);
         var saved = engine.snapshot(pick);
+        var patched = engine.itemBuilder()
+            .material("minecraft:diamond_pickaxe")
+            .componentsSnbt("{\"minecraft:max_damage\":8192}")
+            .build()
+            .build(player);
+        if (!engine.snapshot(patched).data().contains("8192")) throw new AssertionError("Builder SNBT");
         if (!saved.data().contains("!minecraft:tool") || !saved.data().contains("8192") || !pick.equals(engine.restore(saved)))
             throw new AssertionError("raw patch and removal: " + saved);
         var reset = engine.newBuilder().source("fixture", (id, p, c) -> pick).create().parse(gaml.fromYaml("""
@@ -158,6 +166,13 @@ public final class Probe {
 
         for (String fields : new String[]{
             "name: Pick\namount: 2",
+            "components: {food: {nutrition: 1.5, saturation: 1}}",
+            "components: {food: {nutrition: 1, saturation: 1, typo: true}}",
+            "components: {consumable: {seconds: -1}}",
+            "components: {profile: {texture: 'e30='}}",
+            "custom-model-data: {flags: ['false']}",
+            "custom-model-data: {floats: ['1.5']}",
+            "custom-model-data: {strings: [true]}",
             "glint: false\ncomponents: {enchantment_glint_override: true}",
             "components-snbt: '{\"minecraft:damage\":\"not an integer\"}'",
             "components-snbt: '{\"minecraft:unknown_fixture_key\":1}'",
@@ -201,7 +216,7 @@ public final class Probe {
               profile: {uuid: '00000000-0000-0000-0000-000000000001', name: Fixture, texture: 'e30='}
               dyed_color: '#123456'
               potion_contents: {potion: 'minecraft:healing'}
-              food: {nutrition: 2, saturation: 0.5}
+              food: {nutrition: 2, saturation: 0.5, can-always-eat: true}
               consumable: {seconds: 1.5, particles: false}
               equippable: {slot: head}
               attribute_modifiers:

@@ -8,16 +8,34 @@
 package io.github.toxicity188.itemel;
 
 import io.github.toxicity188.gaml.GamlBuilder;
+import io.github.toxicity188.gaml.adapter.YamlDeserializer;
+import io.github.toxicity188.gaml.annotation.SerializedName;
 import io.github.toxicity188.gaml.reflect.TypeToken;
-import io.github.toxicity188.gaml.tree.YamlMapping;
-import io.github.toxicity188.gaml.tree.YamlScalar;
+import io.github.toxicity188.gaml.tree.YamlNull;
+import io.github.toxicity188.lexel.gaml.LexelGaml;
+
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Registers exact declaration, snapshot and executable template bindings.
  * @since 1.0.0
  */
 public final class ItemelGaml {
-    private ItemelGaml() {
+    private static final YamlDeserializer<ItemDefinition> DEFINITION =
+        (node, type, context) -> new ItemDefinition(node.asMapping());
+
+    private ItemelGaml() {}
+
+    /**
+     * Starts a binder with Lexel text, Itemel declarations and snapshot support.
+     * Register host overrides before creating the binder.
+     *
+     * @return a fresh mutable builder
+     * @since 1.1.0
+     */
+    public static GamlBuilder builder() {
+        return registerSnapshots(registerDefinitions(LexelGaml.registerDefinitions(new GamlBuilder())));
     }
 
     /**
@@ -28,9 +46,16 @@ public final class ItemelGaml {
      * @since 1.0.0
      */
     public static GamlBuilder registerDefinitions(GamlBuilder builder) {
-        return builder.registerSerializer(ItemDefinition.class, (item, type, context) -> item == null ? new io.github.toxicity188.gaml.tree.YamlNull() : item.fields())
-            .registerDeserializer(ItemDefinition.class, (node, type, context) -> new ItemDefinition(node.asMapping()));
+        return builder.registerSerializer(ItemDefinition.class, (item, type, context) ->
+            item == null ? new YamlNull() : item.fields())
+            .registerTypeHierarchyAdapter(ItemDefinition.class, DEFINITION);
     }
+
+    private record Snapshot(
+        @SerializedName("format") String format,
+        @SerializedName("minecraft-version") String minecraftVersion,
+        @SerializedName("data") String data
+    ) {}
 
     /**
      * Binds detached snapshots with explicit format and Minecraft version.
@@ -41,27 +66,23 @@ public final class ItemelGaml {
      */
     public static GamlBuilder registerSnapshots(GamlBuilder builder) {
         return builder.registerSerializer(ItemSnapshot.class, (item, type, context) -> {
-            if (item == null) return new io.github.toxicity188.gaml.tree.YamlNull();
-            var mapping = new YamlMapping();
-            mapping.put("format", new YamlScalar(item.format()));
-            mapping.put("minecraft-version", new YamlScalar(item.minecraftVersion()));
-            mapping.put("data", new YamlScalar(item.data()));
-            return mapping;
+            if (item == null) return new YamlNull();
+            var value = new Snapshot(item.format(), item.minecraftVersion(), item.data());
+            return context.serialize(value, Snapshot.class);
         }).registerDeserializer(ItemSnapshot.class, (node, type, context) -> {
-            var map = node.asMapping();
-            if (!map.entries().keySet().equals(java.util.Set.of("format", "minecraft-version", "data")))
-                throw new IllegalArgumentException("Invalid snapshot fields");
-            return new ItemSnapshot(string(map, "format"), string(map, "minecraft-version"), string(map, "data"));
+            var fields = node.asMapping().entries();
+            if (!fields.keySet().equals(Set.of("format", "minecraft-version", "data"))
+                || fields.values().stream().anyMatch(value -> !(value.asScalar().value() instanceof String))) {
+                throw new IllegalArgumentException("Invalid snapshot fields at " + context.path());
+            }
+            Snapshot value = Objects.requireNonNull(context.deserialize(node, Snapshot.class));
+            return new ItemSnapshot(value.format(), value.minecraftVersion(), value.data());
         });
     }
 
-    private static String string(YamlMapping map, String key) {
-        if (map.get(key) instanceof YamlScalar scalar && scalar.value() instanceof String text) return text;
-        throw new IllegalArgumentException("Expected snapshot string at " + key);
-    }
-
     /**
-     * Deserializes executable templates at the exact parameterized type supplied by the caller.
+     * Deserializes executable templates through the active ItemDefinition adapter.
+     * The default mapping decoder has lower priority than exact host registrations.
      *
      * @param <P>     recipient type
      * @param <I>     item type
@@ -71,9 +92,14 @@ public final class ItemelGaml {
      * @return supplied builder
      * @since 1.0.0
      */
-    public static <P, I> GamlBuilder registerTemplates(GamlBuilder builder, Itemel<P, I> engine,
-                                                       TypeToken<ItemTemplate<P, I>> token) {
-        return builder.registerDeserializer(token, (node, type, context) -> engine.parse(new ItemDefinition(node.asMapping())))
+    public static <P, I> GamlBuilder registerTemplates(
+        GamlBuilder builder,
+        Itemel<P, I> engine,
+        TypeToken<ItemTemplate<P, I>> token
+    ) {
+        return builder.registerTypeHierarchyAdapter(ItemDefinition.class, DEFINITION)
+            .registerDeserializer(token, (node, type, context) ->
+                engine.parse(Objects.requireNonNull(context.deserialize(node, ItemDefinition.class))))
             .registerSerializer(token, (template, type, context) -> {
                 throw new UnsupportedOperationException("Serialize the ItemDefinition or a rendered ItemSnapshot at " + context.path());
             });
