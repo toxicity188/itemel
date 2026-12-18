@@ -1,0 +1,5 @@
+# #0008 Restore Maven Central release CI and remove the temporary GitHub Packages repositories from Itemel and its verification consumer.
+
+- 2026-12-18T04:09:54Z `issue`: Restore Maven Central release CI and remove the temporary GitHub Packages repositories from Itemel and its verification consumer. [.github/workflows/release.yml]
+- 2026-12-18T04:12:42Z `attempt`: Restored the pre-switch CI, publishing and resolution settings and updated Itemel coordinates to 1.1.1. After the sandbox denied the Gradle wrapper lock, the approved build, Javadoc, local Maven publication and both consumer modes passed. (worked)
+- 2026-12-18T04:14:33Z `fix`: Itemel 1.1.1 restores signed Maven Central and GitHub Packages release tasks. Both builds resolved lexel-core, lexel-gaml and gaml from Maven Central. All 12 tests, Javadoc, local artifacts, both consumer modes, YAML parsing, tag checks, release dry-run and git diff --check passed. No remote publication or hosted Actions run. [.github/workflows/release.yml]

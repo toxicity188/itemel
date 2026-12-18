@@ -6,7 +6,9 @@
 | 26.3 build 273 | Temurin 25.0.4.1 | 5.2.0 | Native item fixture |
 | 1.21.4 build 232 | Temurin 21.0.8 | 4.20.0 | Native item fixture |
 
-For Itemel 1.1.0 the library build resolved Paper API 26.4.build.65-alpha. The standalone consumer compiles against 26.4.build.52-alpha. Runtime tests use native Paper item stacks and registries with a synthetic Player recipient. The matrix covers only the executed fixture. In particular Adventure 4.20.0 predates Lexel's declared MiniMessage 5.2.0 dependency. The results do not establish general binary compatibility across those Adventure versions. Advanced raw component schemas are version-specific.
+For Itemel 1.1.0 the library build resolved Paper API 26.4.build.65-alpha and the standalone consumer compiled against 26.4.build.52-alpha. Both builds now select `26.4.1.build.+`.
+
+Runtime tests use native Paper item stacks and registries with a synthetic Player recipient. The matrix covers only the executed fixture. In particular Adventure 4.20.0 predates Lexel's declared MiniMessage 5.2.0 dependency. The results do not establish general binary compatibility across those Adventure versions. Advanced raw component schemas are version-specific.
 
 The 12 JUnit tests cover declaration ownership, component aliases, nested null paths, malformed bases and gaml bindings. The standalone consumer compiles against the local Maven coordinates. Its server fixture checks ownership, locales, numeric contexts, registry rebuilding, custom codecs, raw patches, removal/reset, model data, generic template binding and same-version snapshot restoration. See `verification/consumer/src/main/java/verification/Probe.java` for the assertions.
 

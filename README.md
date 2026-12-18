@@ -6,33 +6,20 @@ Itemel compiles Java and YAML item definitions into reusable templates. Each ren
 
 Use JDK 25 when compiling against the Paper API below. Itemel emits Java 21 class files.
 
-Set `GITHUB_USERNAME` and `GITHUB_TOKEN` in the build environment. The token needs read access to the Itemel, Lexel and gaml packages. To test a local build, remove `"itemel"` from the loop and add the checkout's `build/verification-repo` as the first Maven repository.
-
 ```kotlin
 repositories {
-    for (project in listOf("itemel", "lexel", "gaml")) {
-        val repository = maven("https://maven.pkg.github.com/toxicity188/$project") {
-            credentials {
-                username = providers.environmentVariable("GITHUB_USERNAME").orNull
-                password = providers.environmentVariable("GITHUB_TOKEN").orNull
-            }
-        }
-        exclusiveContent {
-            forRepositories(repository)
-            filter { includeGroup("io.github.toxicity188.$project") }
-        }
-    }
     mavenCentral()
+    // For a locally built version, also add the checkout's build/verification-repo.
     maven("https://repo.redlance.org/public") { content { includeGroup("org.redlance.mochafloats") } }
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 dependencies {
-    implementation("io.github.toxicity188.itemel:itemel-paper:1.1.0")
-    compileOnly("io.papermc.paper:paper-api:26.4.build.52-alpha")
+    implementation("io.github.toxicity188.itemel:itemel-paper:1.1.1")
+    compileOnly("io.papermc.paper:paper-api:26.4.1.build.+")
 }
 ```
 
-The generic artifact is `io.github.toxicity188.itemel:itemel-api:1.1.0`. Itemel Paper includes it transitively. Make the Itemel, Lexel and gaml runtime dependencies available to your plugin class loader. Share the host Adventure API. The Paper JAR embeds and relocates the standalone Item-NBT-API library.
+The generic artifact is `io.github.toxicity188.itemel:itemel-api:1.1.1`. Itemel Paper includes it transitively. Make the Itemel, Lexel and gaml runtime dependencies available to your plugin class loader. Share the host Adventure API. The Paper JAR embeds and relocates the standalone Item-NBT-API library.
 
 ## Use from a plugin
 

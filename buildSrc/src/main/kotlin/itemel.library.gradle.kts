@@ -23,13 +23,13 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
 }
 val repositoryUrl = "https://github.com/toxicity188/itemel"
 if (providers.gradleProperty("release").map(String::toBooleanStrict).getOrElse(false)) {
-    // mavenPublishing.publishToMavenCentral()
-    // mavenPublishing.signAllPublications()
+    mavenPublishing.publishToMavenCentral()
+    mavenPublishing.signAllPublications()
     publishing.repositories.maven {
         name = "GitHubPackages"
         url = uri("https://maven.pkg.github.com/toxicity188/itemel")
         credentials {
-            username = providers.environmentVariable("GITHUB_USERNAME").orNull
+            username = providers.environmentVariable("GITHUB_ACTOR").orNull
             password = providers.environmentVariable("GITHUB_TOKEN").orNull
         }
     }
